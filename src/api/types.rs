@@ -1,0 +1,330 @@
+//! Common types for the Google Sheets API
+
+use serde::{Deserialize, Serialize};
+
+/// Represents a cell reference (e.g., "A1", "B2")
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellRef {
+    pub column: String,
+    pub row: u32,
+}
+
+impl CellRef {
+    /// Parse a cell reference string (e.g., "A1", "AA10")
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+        let mut col_end = 0;
+
+        for (i, c) in s.char_indices() {
+            if c.is_ascii_alphabetic() {
+                col_end = i + c.len_utf8();
+            } else {
+                break;
+            }
+        }
+
+        if col_end == 0 {
+            return None;
+        }
+
+        let column = s[..col_end].to_uppercase();
+        let row: u32 = s[col_end..].parse().ok()?;
+
+        if row == 0 {
+            return None;
+        }
+
+        Some(Self { column, row })
+    }
+
+    /// Convert column letters to 0-based index (A=0, B=1, ..., Z=25, AA=26)
+    pub fn column_index(&self) -> u32 {
+        let mut result = 0u32;
+        for c in self.column.chars() {
+            result = result * 26 + (c as u32 - 'A' as u32 + 1);
+        }
+        result - 1
+    }
+
+    /// Convert 0-based column index to letters
+    pub fn index_to_column(mut index: u32) -> String {
+        let mut result = String::new();
+        loop {
+            result.insert(0, (b'A' + (index % 26) as u8) as char);
+            if index < 26 {
+                break;
+            }
+            index = index / 26 - 1;
+        }
+        result
+    }
+
+    /// Row as 0-based index
+    pub fn row_index(&self) -> u32 {
+        self.row - 1
+    }
+}
+
+impl std::fmt::Display for CellRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}", self.column, self.row)
+    }
+}
+
+/// Represents a range (e.g., "A1:B10", "Sheet1!A1:C5")
+#[derive(Debug, Clone)]
+pub struct Range {
+    pub sheet: Option<String>,
+    pub start: CellRef,
+    pub end: Option<CellRef>,
+}
+
+impl Range {
+    /// Parse a range string
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+
+        // Check for sheet prefix
+        let (sheet, range_part) = if let Some(pos) = s.find('!') {
+            let sheet_name = s[..pos].trim_matches('\'').to_string();
+            (Some(sheet_name), &s[pos + 1..])
+        } else {
+            (None, s)
+        };
+
+        // Check for range separator
+        if let Some(pos) = range_part.find(':') {
+            let start = CellRef::parse(&range_part[..pos])?;
+            let end = CellRef::parse(&range_part[pos + 1..])?;
+            Some(Self {
+                sheet,
+                start,
+                end: Some(end),
+            })
+        } else {
+            let start = CellRef::parse(range_part)?;
+            Some(Self {
+                sheet,
+                start,
+                end: None,
+            })
+        }
+    }
+
+    /// Convert to A1 notation
+    pub fn to_a1_notation(&self) -> String {
+        let range_str = match &self.end {
+            Some(end) => format!("{}:{}", self.start, end),
+            None => self.start.to_string(),
+        };
+
+        match &self.sheet {
+            Some(sheet) => {
+                if sheet.contains(' ') || sheet.contains('\'') {
+                    format!("'{}'!{}", sheet, range_str)
+                } else {
+                    format!("{}!{}", sheet, range_str)
+                }
+            }
+            None => range_str,
+        }
+    }
+}
+
+impl std::fmt::Display for Range {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.to_a1_notation())
+    }
+}
+
+/// RGB color
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Color {
+    pub red: f32,
+    pub green: f32,
+    pub blue: f32,
+    pub alpha: f32,
+}
+
+impl Color {
+    pub fn new(red: f32, green: f32, blue: f32) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha: 1.0,
+        }
+    }
+
+    /// Parse a hex color string (e.g., "#FF0000" or "FF0000")
+    pub fn from_hex(hex: &str) -> Option<Self> {
+        let hex = hex.trim_start_matches('#');
+
+        if hex.len() != 6 {
+            return None;
+        }
+
+        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+
+        Some(Self {
+            red: r as f32 / 255.0,
+            green: g as f32 / 255.0,
+            blue: b as f32 / 255.0,
+            alpha: 1.0,
+        })
+    }
+
+    /// Convert to hex string
+    pub fn to_hex(&self) -> String {
+        format!(
+            "#{:02X}{:02X}{:02X}",
+            (self.red * 255.0) as u8,
+            (self.green * 255.0) as u8,
+            (self.blue * 255.0) as u8
+        )
+    }
+
+    /// Convert to Google Sheets API Color
+    pub fn to_api_color(&self) -> google_sheets4::api::Color {
+        google_sheets4::api::Color {
+            red: Some(self.red),
+            green: Some(self.green),
+            blue: Some(self.blue),
+            alpha: Some(self.alpha),
+        }
+    }
+}
+
+/// Sheet information
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SheetInfo {
+    pub id: i32,
+    pub title: String,
+    pub index: i32,
+    pub sheet_type: String,
+    pub row_count: i32,
+    pub column_count: i32,
+    pub frozen_row_count: i32,
+    pub frozen_column_count: i32,
+}
+
+impl SheetInfo {
+    /// Create from Google Sheets API SheetProperties
+    pub fn from_properties(props: &google_sheets4::api::SheetProperties) -> Self {
+        let grid_props = props.grid_properties.as_ref();
+
+        Self {
+            id: props.sheet_id.unwrap_or(0),
+            title: props.title.clone().unwrap_or_default(),
+            index: props.index.unwrap_or(0),
+            sheet_type: props.sheet_type.clone().unwrap_or_else(|| "GRID".to_string()),
+            row_count: grid_props
+                .and_then(|g| g.row_count)
+                .unwrap_or(1000),
+            column_count: grid_props
+                .and_then(|g| g.column_count)
+                .unwrap_or(26),
+            frozen_row_count: grid_props
+                .and_then(|g| g.frozen_row_count)
+                .unwrap_or(0),
+            frozen_column_count: grid_props
+                .and_then(|g| g.frozen_column_count)
+                .unwrap_or(0),
+        }
+    }
+}
+
+/// Spreadsheet information
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpreadsheetInfo {
+    pub id: String,
+    pub title: String,
+    pub locale: Option<String>,
+    pub time_zone: Option<String>,
+    pub sheets: Vec<SheetInfo>,
+}
+
+impl SpreadsheetInfo {
+    /// Create from Google Sheets API Spreadsheet
+    pub fn from_spreadsheet(spreadsheet: &google_sheets4::api::Spreadsheet) -> Self {
+        let props = spreadsheet.properties.as_ref();
+
+        let sheets = spreadsheet
+            .sheets
+            .as_ref()
+            .map(|sheets| {
+                sheets
+                    .iter()
+                    .filter_map(|s| s.properties.as_ref())
+                    .map(SheetInfo::from_properties)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Self {
+            id: spreadsheet.spreadsheet_id.clone().unwrap_or_default(),
+            title: props.and_then(|p| p.title.clone()).unwrap_or_default(),
+            locale: props.and_then(|p| p.locale.clone()),
+            time_zone: props.and_then(|p| p.time_zone.clone()),
+            sheets,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cell_ref_parse() {
+        let cell = CellRef::parse("A1").unwrap();
+        assert_eq!(cell.column, "A");
+        assert_eq!(cell.row, 1);
+        assert_eq!(cell.column_index(), 0);
+
+        let cell = CellRef::parse("Z26").unwrap();
+        assert_eq!(cell.column, "Z");
+        assert_eq!(cell.row, 26);
+        assert_eq!(cell.column_index(), 25);
+
+        let cell = CellRef::parse("AA1").unwrap();
+        assert_eq!(cell.column, "AA");
+        assert_eq!(cell.row, 1);
+        assert_eq!(cell.column_index(), 26);
+    }
+
+    #[test]
+    fn test_index_to_column() {
+        assert_eq!(CellRef::index_to_column(0), "A");
+        assert_eq!(CellRef::index_to_column(25), "Z");
+        assert_eq!(CellRef::index_to_column(26), "AA");
+        assert_eq!(CellRef::index_to_column(27), "AB");
+    }
+
+    #[test]
+    fn test_range_parse() {
+        let range = Range::parse("A1:B10").unwrap();
+        assert!(range.sheet.is_none());
+        assert_eq!(range.start.to_string(), "A1");
+        assert_eq!(range.end.unwrap().to_string(), "B10");
+
+        let range = Range::parse("Sheet1!A1:C5").unwrap();
+        assert_eq!(range.sheet.unwrap(), "Sheet1");
+
+        let range = Range::parse("'Sheet Name'!A1").unwrap();
+        assert_eq!(range.sheet.unwrap(), "Sheet Name");
+    }
+
+    #[test]
+    fn test_color_from_hex() {
+        let color = Color::from_hex("#FF0000").unwrap();
+        assert!((color.red - 1.0).abs() < 0.01);
+        assert!((color.green - 0.0).abs() < 0.01);
+        assert!((color.blue - 0.0).abs() < 0.01);
+
+        let color = Color::from_hex("00FF00").unwrap();
+        assert!((color.green - 1.0).abs() < 0.01);
+    }
+}
