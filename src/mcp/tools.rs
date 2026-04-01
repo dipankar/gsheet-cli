@@ -10,13 +10,13 @@ use crate::cache::CacheDb;
 use crate::config::AppConfig;
 use crate::error::Result;
 
-use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
 /// Tool handler for Google Sheets operations
+#[allow(dead_code)]
 pub struct GSheetTools {
     config: AppConfig,
     client: Arc<Mutex<Option<SheetsClient>>>,
@@ -46,6 +46,7 @@ impl GSheetTools {
     }
 
     /// Get the cache database
+    #[allow(dead_code)]
     fn get_cache(&self) -> Result<CacheDb> {
         CacheDb::open(&self.config.cache)
     }
@@ -232,6 +233,7 @@ impl GSheetTools {
 }
 
 /// Tool definitions for MCP registration
+#[allow(dead_code)]
 pub fn get_tool_definitions() -> Vec<ToolDefinition> {
     vec![
         ToolDefinition {
@@ -268,6 +270,7 @@ pub fn get_tool_definitions() -> Vec<ToolDefinition> {
 }
 
 /// Tool definition for MCP
+#[allow(dead_code)]
 pub struct ToolDefinition {
     pub name: String,
     pub description: String,

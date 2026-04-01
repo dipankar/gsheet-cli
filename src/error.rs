@@ -7,6 +7,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Main error type for gsheet-cli
 #[derive(Error, Debug)]
+#[allow(dead_code)]
 pub enum Error {
     // Authentication errors
     #[error("Authentication error: {0}")]
@@ -85,6 +86,7 @@ pub enum Error {
 
 /// Authentication-specific errors
 #[derive(Error, Debug)]
+#[allow(dead_code)]
 pub enum AuthError {
     #[error("Not authenticated. Run 'gsheet auth login' first")]
     NotAuthenticated,
@@ -113,6 +115,7 @@ pub enum AuthError {
 
 /// Cache-specific errors
 #[derive(Error, Debug)]
+#[allow(dead_code)]
 pub enum CacheError {
     #[error("Database error: {0}")]
     Database(String),
@@ -132,6 +135,7 @@ pub enum CacheError {
 
 /// Configuration-specific errors
 #[derive(Error, Debug)]
+#[allow(dead_code)]
 pub enum ConfigError {
     #[error("Configuration file not found: {0}")]
     FileNotFound(String),
@@ -161,6 +165,7 @@ impl From<duckdb::Error> for CacheError {
 
 // Helper to convert yup-oauth2 errors
 impl Error {
+    #[allow(dead_code)]
     pub fn oauth<E: std::fmt::Display>(err: E) -> Self {
         Error::Auth(AuthError::OAuth(err.to_string()))
     }
@@ -175,7 +180,102 @@ impl Error {
         }
     }
 
+    #[allow(dead_code)]
     pub fn rate_limit(retry_after_secs: u64) -> Self {
         Error::RateLimit { retry_after_secs }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_error_api() {
+        let err = Error::api(404, "Not found");
+        assert!(format!("{}", err).contains("Not found"));
+    }
+
+    #[test]
+    fn test_error_rate_limit() {
+        let err = Error::rate_limit(60);
+        let msg = format!("{}", err);
+        assert!(msg.contains("60"));
+        assert!(msg.contains("seconds"));
+    }
+
+    #[test]
+    fn test_error_oauth() {
+        let err = Error::oauth("test oauth error");
+        let msg = format!("{}", err);
+        assert!(msg.contains("test oauth error"));
+    }
+
+    #[test]
+    fn test_error_other() {
+        let err = Error::Other("custom error".to_string());
+        assert_eq!(format!("{}", err), "custom error");
+    }
+
+    #[test]
+    fn test_auth_error_display() {
+        let err = AuthError::NotAuthenticated;
+        assert!(format!("{}", err).contains("gsheet auth login"));
+
+        let err = AuthError::TokenRefreshFailed("expired".to_string());
+        assert!(format!("{}", err).contains("expired"));
+    }
+
+    #[test]
+    fn test_cache_error_display() {
+        let err = CacheError::Database("connection failed".to_string());
+        assert!(format!("{}", err).contains("connection failed"));
+
+        let err = CacheError::NotInitialized;
+        assert!(format!("{}", err).contains("not initialized"));
+    }
+
+    #[test]
+    fn test_config_error_display() {
+        let err = ConfigError::FileNotFound("/path/to/config".to_string());
+        assert!(format!("{}", err).contains("/path/to/config"));
+
+        let err = ConfigError::ProfileNotFound("default".to_string());
+        assert!(format!("{}", err).contains("default"));
+    }
+
+    #[test]
+    fn test_error_from_auth_error() {
+        let auth_err = AuthError::NotAuthenticated;
+        let err: Error = auth_err.into();
+        assert!(matches!(err, Error::Auth(_)));
+    }
+
+    #[test]
+    fn test_error_from_cache_error() {
+        let cache_err = CacheError::NotInitialized;
+        let err: Error = cache_err.into();
+        assert!(matches!(err, Error::Cache(_)));
+    }
+
+    #[test]
+    fn test_error_from_config_error() {
+        let config_err = ConfigError::Invalid("bad config".to_string());
+        let err: Error = config_err.into();
+        assert!(matches!(err, Error::Config(_)));
+    }
+
+    #[test]
+    fn test_error_from_io_error() {
+        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file not found");
+        let err: Error = io_err.into();
+        assert!(matches!(err, Error::Io(_)));
+    }
+
+    #[test]
+    fn test_error_debug() {
+        let err = Error::SheetNotFound("Sheet1".to_string());
+        let debug_str = format!("{:?}", err);
+        assert!(debug_str.contains("SheetNotFound"));
     }
 }

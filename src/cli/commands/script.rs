@@ -252,7 +252,7 @@ async fn list_functions(
                 return Ok(());
             }
 
-            println!("{:<30} {}", "FUNCTION", "FILE");
+            println!("{:<30} FILE", "FUNCTION");
             println!("{}", "-".repeat(60));
             for func in &functions {
                 println!("{:<30} {}", func.name, func.file);
@@ -306,7 +306,7 @@ async fn handle_version_command(
                         return Ok(());
                     }
 
-                    println!("{:<10} {:<40} {}", "VERSION", "DESCRIPTION", "CREATED");
+                    println!("{:<10} {:<40} CREATED", "VERSION", "DESCRIPTION");
                     println!("{}", "-".repeat(80));
                     for v in &versions {
                         println!(
@@ -397,8 +397,8 @@ async fn handle_deploy_command(
                     }
 
                     println!(
-                        "{:<40} {:<10} {:<30} {}",
-                        "DEPLOYMENT ID", "VERSION", "DESCRIPTION", "UPDATED"
+                        "{:<40} {:<10} {:<30} UPDATED",
+                        "DEPLOYMENT ID", "VERSION", "DESCRIPTION"
                     );
                     println!("{}", "-".repeat(100));
                     for d in &deployments {
@@ -577,8 +577,8 @@ async fn list_processes(
             }
 
             println!(
-                "{:<15} {:<12} {:<25} {:<25} {}",
-                "TYPE", "STATUS", "FUNCTION", "START TIME", "DURATION"
+                "{:<15} {:<12} {:<25} {:<25} DURATION",
+                "TYPE", "STATUS", "FUNCTION", "START TIME"
             );
             println!("{}", "-".repeat(100));
             for p in &processes {

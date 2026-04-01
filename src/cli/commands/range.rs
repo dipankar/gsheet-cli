@@ -1,6 +1,6 @@
 //! Range operations
 
-use crate::api::cells::{parse_csv_to_values, values_to_csv};
+use crate::api::cells::parse_csv_to_values;
 use crate::cli::args::{Cli, RangeArgs, RangeCommands};
 use crate::cli::commands::{create_client, get_spreadsheet_id};
 use crate::cli::output::{format_values_csv, format_values_table, print_success};

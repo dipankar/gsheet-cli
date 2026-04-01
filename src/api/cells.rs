@@ -1,7 +1,6 @@
 //! Cell and range operations
 
 use crate::error::Result;
-use google_sheets4::api::ValueRange;
 
 use super::client::SheetsClient;
 
@@ -33,6 +32,7 @@ impl SheetsClient {
     }
 
     /// Get values as a 2D vector of strings (convenient for display)
+    #[allow(dead_code)]
     pub async fn get_values_as_strings(
         &self,
         spreadsheet_id: &str,
@@ -96,6 +96,7 @@ impl SheetsClient {
 
 /// A cell that matched a search pattern
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct CellMatch {
     pub row: usize,
     pub col: usize,
@@ -142,6 +143,7 @@ pub fn parse_csv_to_values(csv_data: &str) -> Result<Vec<Vec<serde_json::Value>>
 }
 
 /// Helper to convert values to CSV string
+#[allow(dead_code)]
 pub fn values_to_csv(values: &[Vec<serde_json::Value>]) -> String {
     let mut writer = csv::Writer::from_writer(Vec::new());
 

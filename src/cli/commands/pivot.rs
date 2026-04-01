@@ -121,12 +121,12 @@ async fn list(
             if pivot_tables.is_empty() {
                 println!("No pivot tables found");
             } else {
-                println!("{:<30} {:<40} {:<15} {:<15} {}",
+                println!("{:<30} {:<40} {:<15} {:<15} {:<15}",
                     "LOCATION", "SOURCE", "ROWS", "COLUMNS", "VALUES");
-                println!("{}", "-".repeat(110));
+                println!("{}", "-".repeat(115));
                 for p in &pivot_tables {
                     println!(
-                        "{:<30} {:<40} {:<15} {:<15} {}",
+                        "{:<30} {:<40} {:<15} {:<15} {:<15}",
                         p.location,
                         p.source_range,
                         format!("{} group(s)", p.rows.len()),
@@ -243,6 +243,7 @@ async fn get(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,

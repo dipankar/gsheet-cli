@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use google_sheets4::api::{
-    AddProtectedRangeRequest, AddSheetRequest, DeleteProtectedRangeRequest,
+    AddProtectedRangeRequest, AddSheetRequest,
     DeleteSheetRequest, DuplicateSheetRequest, GridProperties, GridRange, ProtectedRange,
     Request, SheetProperties, UpdateCellsRequest, UpdateSheetPropertiesRequest,
 };
@@ -271,6 +271,7 @@ impl SheetsClient {
     }
 
     /// Clear tab color
+    #[allow(dead_code)]
     pub async fn clear_tab_color(&self, spreadsheet_id: &str, sheet_id: i32) -> Result<()> {
         let request = Request {
             update_sheet_properties: Some(UpdateSheetPropertiesRequest {

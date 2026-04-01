@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::error::{ConfigError, Result};
 
 /// Main application configuration
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AppConfig {
     /// Authentication settings
@@ -22,17 +22,6 @@ pub struct AppConfig {
 
     /// Named spreadsheet profiles
     pub spreadsheets: HashMap<String, SpreadsheetProfile>,
-}
-
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            auth: AuthConfig::default(),
-            cache: CacheConfig::default(),
-            output: OutputConfig::default(),
-            spreadsheets: HashMap::new(),
-        }
-    }
 }
 
 impl AppConfig {
@@ -94,19 +83,14 @@ impl AppConfig {
 }
 
 /// Authentication method
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuthMethod {
     /// OAuth 2.0 interactive flow
+    #[default]
     OAuth,
     /// Service account with JSON key
     ServiceAccount,
-}
-
-impl Default for AuthMethod {
-    fn default() -> Self {
-        Self::OAuth
-    }
 }
 
 /// Authentication configuration
@@ -214,33 +198,23 @@ impl Default for OutputConfig {
 }
 
 /// Output format
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
+    #[default]
     Table,
     Json,
     Csv,
 }
 
-impl Default for OutputFormat {
-    fn default() -> Self {
-        Self::Table
-    }
-}
-
 /// Color output option
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorOption {
+    #[default]
     Auto,
     Always,
     Never,
-}
-
-impl Default for ColorOption {
-    fn default() -> Self {
-        Self::Auto
-    }
 }
 
 /// A named spreadsheet profile
@@ -262,6 +236,7 @@ pub struct SpreadsheetProfile {
     pub notes: Option<String>,
 }
 
+#[allow(dead_code)]
 impl SpreadsheetProfile {
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
         Self {

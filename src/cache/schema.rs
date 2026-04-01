@@ -3,6 +3,7 @@
 use crate::error::Result;
 use super::db::CacheDb;
 
+#[allow(dead_code)]
 impl CacheDb {
     /// Initialize the database schema
     pub fn init_schema(&self) -> Result<()> {

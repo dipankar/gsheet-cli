@@ -8,6 +8,7 @@ use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::connect::HttpConnector;
 
 /// Create a Service Account authenticator from a JSON key file
+#[allow(dead_code)]
 pub async fn create_service_account_authenticator(
     key_path: &Path,
 ) -> Result<Authenticator<HttpsConnector<HttpConnector>>> {
@@ -68,6 +69,7 @@ pub fn validate_service_account_key(key_path: &Path) -> Result<ServiceAccountInf
 
 /// Information about a service account
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct ServiceAccountInfo {
     pub client_email: String,
     pub project_id: String,

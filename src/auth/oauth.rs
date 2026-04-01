@@ -36,6 +36,7 @@ pub async fn create_oauth_authenticator(
 }
 
 /// Check if OAuth tokens exist and are valid
+#[allow(dead_code)]
 pub async fn check_oauth_tokens(token_cache_path: &Path) -> bool {
     if !token_cache_path.exists() {
         return false;

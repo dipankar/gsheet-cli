@@ -6,6 +6,4 @@ pub mod schema;
 pub mod sync;
 
 pub use db::*;
-pub use operations::*;
-pub use schema::*;
 pub use sync::*;

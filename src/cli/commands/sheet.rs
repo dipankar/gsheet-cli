@@ -3,7 +3,7 @@
 use crate::api::types::Color;
 use crate::cli::args::{Cli, SheetArgs, SheetCommands};
 use crate::cli::commands::{create_client, get_spreadsheet_id};
-use crate::cli::output::{format_sheets_table, print_error, print_success};
+use crate::cli::output::{format_sheets_table, print_success};
 use crate::config::{AppConfig, OutputFormat};
 use crate::error::{Error, Result};
 

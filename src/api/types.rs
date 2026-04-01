@@ -146,6 +146,7 @@ pub struct Color {
     pub alpha: f32,
 }
 
+#[allow(dead_code)]
 impl Color {
     pub fn new(red: f32, green: f32, blue: f32) -> Self {
         Self {
@@ -177,7 +178,7 @@ impl Color {
     }
 
     /// Convert to hex string
-    pub fn to_hex(&self) -> String {
+    pub fn to_hex(self) -> String {
         format!(
             "#{:02X}{:02X}{:02X}",
             (self.red * 255.0) as u8,
@@ -187,7 +188,7 @@ impl Color {
     }
 
     /// Convert to Google Sheets API Color
-    pub fn to_api_color(&self) -> google_sheets4::api::Color {
+    pub fn to_api_color(self) -> google_sheets4::api::Color {
         google_sheets4::api::Color {
             red: Some(self.red),
             green: Some(self.green),
@@ -277,6 +278,7 @@ impl SpreadsheetInfo {
 mod tests {
     use super::*;
 
+    // CellRef tests
     #[test]
     fn test_cell_ref_parse() {
         let cell = CellRef::parse("A1").unwrap();
@@ -296,13 +298,58 @@ mod tests {
     }
 
     #[test]
+    fn test_cell_ref_parse_lowercase() {
+        let cell = CellRef::parse("a1").unwrap();
+        assert_eq!(cell.column, "A");
+        assert_eq!(cell.row, 1);
+    }
+
+    #[test]
+    fn test_cell_ref_parse_invalid() {
+        assert!(CellRef::parse("").is_none());
+        assert!(CellRef::parse("1A").is_none()); // number before letter
+        assert!(CellRef::parse("A0").is_none()); // row 0 invalid
+        assert!(CellRef::parse("A").is_none());  // missing row
+        assert!(CellRef::parse("123").is_none()); // no column
+    }
+
+    #[test]
+    fn test_cell_ref_display() {
+        let cell = CellRef::parse("B5").unwrap();
+        assert_eq!(cell.to_string(), "B5");
+    }
+
+    #[test]
+    fn test_cell_ref_row_index() {
+        let cell = CellRef::parse("A1").unwrap();
+        assert_eq!(cell.row_index(), 0);
+
+        let cell = CellRef::parse("A10").unwrap();
+        assert_eq!(cell.row_index(), 9);
+    }
+
+    #[test]
     fn test_index_to_column() {
         assert_eq!(CellRef::index_to_column(0), "A");
         assert_eq!(CellRef::index_to_column(25), "Z");
         assert_eq!(CellRef::index_to_column(26), "AA");
         assert_eq!(CellRef::index_to_column(27), "AB");
+        assert_eq!(CellRef::index_to_column(51), "AZ");
+        assert_eq!(CellRef::index_to_column(52), "BA");
+        assert_eq!(CellRef::index_to_column(701), "ZZ");
+        assert_eq!(CellRef::index_to_column(702), "AAA");
     }
 
+    #[test]
+    fn test_column_index_roundtrip() {
+        for i in 0..100 {
+            let col = CellRef::index_to_column(i);
+            let cell = CellRef::parse(&format!("{}1", col)).unwrap();
+            assert_eq!(cell.column_index(), i);
+        }
+    }
+
+    // Range tests
     #[test]
     fn test_range_parse() {
         let range = Range::parse("A1:B10").unwrap();
@@ -318,6 +365,40 @@ mod tests {
     }
 
     #[test]
+    fn test_range_parse_single_cell() {
+        let range = Range::parse("A1").unwrap();
+        assert!(range.sheet.is_none());
+        assert_eq!(range.start.to_string(), "A1");
+        assert!(range.end.is_none());
+    }
+
+    #[test]
+    fn test_range_parse_with_spaces() {
+        let range = Range::parse("  A1:B2  ").unwrap();
+        assert_eq!(range.start.to_string(), "A1");
+        assert_eq!(range.end.unwrap().to_string(), "B2");
+    }
+
+    #[test]
+    fn test_range_to_a1_notation() {
+        let range = Range::parse("A1:B2").unwrap();
+        assert_eq!(range.to_a1_notation(), "A1:B2");
+
+        let range = Range::parse("Sheet1!A1:B2").unwrap();
+        assert_eq!(range.to_a1_notation(), "Sheet1!A1:B2");
+
+        let range = Range::parse("'My Sheet'!A1").unwrap();
+        assert_eq!(range.to_a1_notation(), "'My Sheet'!A1");
+    }
+
+    #[test]
+    fn test_range_display() {
+        let range = Range::parse("Sheet1!A1:B10").unwrap();
+        assert_eq!(range.to_string(), "Sheet1!A1:B10");
+    }
+
+    // Color tests
+    #[test]
     fn test_color_from_hex() {
         let color = Color::from_hex("#FF0000").unwrap();
         assert!((color.red - 1.0).abs() < 0.01);
@@ -326,5 +407,59 @@ mod tests {
 
         let color = Color::from_hex("00FF00").unwrap();
         assert!((color.green - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_color_from_hex_blue() {
+        let color = Color::from_hex("#0000FF").unwrap();
+        assert!((color.red - 0.0).abs() < 0.01);
+        assert!((color.green - 0.0).abs() < 0.01);
+        assert!((color.blue - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_color_from_hex_invalid() {
+        assert!(Color::from_hex("").is_none());
+        assert!(Color::from_hex("#FFF").is_none()); // too short
+        assert!(Color::from_hex("#FFFFFFF").is_none()); // too long
+        assert!(Color::from_hex("#GGGGGG").is_none()); // invalid chars
+    }
+
+    #[test]
+    fn test_color_to_hex() {
+        let color = Color::new(1.0, 0.0, 0.0);
+        assert_eq!(color.to_hex(), "#FF0000");
+
+        let color = Color::new(0.0, 1.0, 0.0);
+        assert_eq!(color.to_hex(), "#00FF00");
+
+        let color = Color::new(0.0, 0.0, 1.0);
+        assert_eq!(color.to_hex(), "#0000FF");
+    }
+
+    #[test]
+    fn test_color_roundtrip() {
+        let original = "#AB12CD";
+        let color = Color::from_hex(original).unwrap();
+        assert_eq!(color.to_hex(), original);
+    }
+
+    #[test]
+    fn test_color_new() {
+        let color = Color::new(0.5, 0.25, 0.75);
+        assert!((color.red - 0.5).abs() < 0.01);
+        assert!((color.green - 0.25).abs() < 0.01);
+        assert!((color.blue - 0.75).abs() < 0.01);
+        assert!((color.alpha - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_color_to_api_color() {
+        let color = Color::new(0.5, 0.25, 0.75);
+        let api_color = color.to_api_color();
+        assert_eq!(api_color.red, Some(0.5));
+        assert_eq!(api_color.green, Some(0.25));
+        assert_eq!(api_color.blue, Some(0.75));
+        assert_eq!(api_color.alpha, Some(1.0));
     }
 }

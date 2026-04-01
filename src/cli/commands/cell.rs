@@ -2,7 +2,7 @@
 
 use crate::cli::args::{CellArgs, CellCommands, Cli};
 use crate::cli::commands::{create_client, get_spreadsheet_id};
-use crate::cli::output::{print_error, print_success};
+use crate::cli::output::print_success;
 use crate::config::{AppConfig, OutputFormat};
 use crate::error::Result;
 

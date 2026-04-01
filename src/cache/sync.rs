@@ -47,6 +47,7 @@ impl SyncResult {
 
 /// Sync operation status
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum SyncStatus {
     Success,
     Partial,
@@ -241,6 +242,7 @@ impl<'a> SyncManager<'a> {
 }
 
 /// Check if cache needs refresh based on TTL
+#[allow(dead_code)]
 pub fn needs_refresh(last_synced: Option<&str>, ttl_seconds: u64) -> bool {
     match last_synced {
         Some(ts) => {

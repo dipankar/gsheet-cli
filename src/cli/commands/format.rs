@@ -309,13 +309,14 @@ fn parse_wrap_strategy(s: &str) -> Result<WrapStrategy> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn border(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,
     range: &str,
     style: &str,
     color: Option<String>,
-    all: bool,
+    _all: bool,
     outer: bool,
     top: bool,
     bottom: bool,

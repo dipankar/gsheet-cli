@@ -5,6 +5,7 @@ use comfy_table::{Cell, ContentArrangement, Table};
 use serde::Serialize;
 
 /// Format data for output based on the selected format
+#[allow(dead_code)]
 pub fn format_output<T: Serialize>(data: &T, format: OutputFormat) -> String {
     match format {
         OutputFormat::Json => serde_json::to_string_pretty(data).unwrap_or_default(),
@@ -25,11 +26,11 @@ pub fn format_values_table(values: &[Vec<String>], headers: Option<&[String]>) -
     table.set_content_arrangement(ContentArrangement::Dynamic);
 
     if let Some(hdrs) = headers {
-        table.set_header(hdrs.iter().map(|h| Cell::new(h)));
+        table.set_header(hdrs.iter().map(Cell::new));
     }
 
     for row in values {
-        table.add_row(row.iter().map(|v| Cell::new(v)));
+        table.add_row(row.iter().map(Cell::new));
     }
 
     table.to_string()
@@ -47,6 +48,7 @@ pub fn format_values_csv(values: &[Vec<String>]) -> String {
 }
 
 /// Format a 2D grid of values as JSON
+#[allow(dead_code)]
 pub fn format_values_json(values: &[Vec<serde_json::Value>]) -> String {
     serde_json::to_string_pretty(values).unwrap_or_default()
 }
@@ -72,6 +74,7 @@ pub fn format_sheets_table(sheets: &[crate::api::SheetInfo]) -> String {
 }
 
 /// Format spreadsheet info as a table
+#[allow(dead_code)]
 pub fn format_spreadsheet_info(info: &crate::api::SpreadsheetInfo) -> String {
     let mut output = String::new();
 
@@ -175,6 +178,7 @@ pub fn print_success(msg: &str) {
 }
 
 /// Print a warning message
+#[allow(dead_code)]
 pub fn print_warning(msg: &str) {
     eprintln!("Warning: {}", msg);
 }

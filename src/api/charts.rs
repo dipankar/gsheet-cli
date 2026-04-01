@@ -50,6 +50,7 @@ impl SheetsClient {
     }
 
     /// Create a new chart
+    #[allow(dead_code)]
     pub async fn create_chart(
         &self,
         spreadsheet_id: &str,
@@ -167,7 +168,7 @@ impl SheetsClient {
         charts
             .into_iter()
             .find(|c| c.chart_id == chart_id)
-            .ok_or_else(|| Error::ChartNotFound(chart_id))
+            .ok_or(Error::ChartNotFound(chart_id))
     }
 
     /// Move and resize a chart
@@ -256,6 +257,7 @@ impl SheetsClient {
     }
 
     /// Create a bubble chart
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_bubble_chart(
         &self,
         spreadsheet_id: &str,
@@ -420,7 +422,7 @@ impl SheetsClient {
                 bar_color: None,
                 bar_color_style: None,
             }]),
-            bucket_size: bucket_size,
+            bucket_size,
             ..Default::default()
         };
 
@@ -476,6 +478,7 @@ impl SheetsClient {
     }
 
     /// Create a treemap chart
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_treemap_chart(
         &self,
         spreadsheet_id: &str,
@@ -578,6 +581,7 @@ impl SheetsClient {
     }
 
     /// Create an org chart
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_org_chart(
         &self,
         spreadsheet_id: &str,
@@ -636,7 +640,7 @@ impl SheetsClient {
         title: &str,
     ) -> Result<()> {
         // Get the current chart spec
-        let chart = self.get_chart(spreadsheet_id, chart_id).await?;
+        let _chart = self.get_chart(spreadsheet_id, chart_id).await?;
 
         // We need to get full chart spec, then modify title
         let spreadsheet = self.get_spreadsheet(spreadsheet_id).await?;
@@ -649,7 +653,7 @@ impl SheetsClient {
             .flatten()
             .find(|c| c.chart_id == Some(chart_id))
             .and_then(|c| c.spec)
-            .ok_or_else(|| Error::ChartNotFound(chart_id))?;
+            .ok_or(Error::ChartNotFound(chart_id))?;
 
         let mut updated_spec = current_spec;
         updated_spec.title = Some(title.to_string());
@@ -873,6 +877,7 @@ pub struct ChartConfig {
 
 impl ChartConfig {
     /// Create a new basic chart config
+    #[allow(dead_code)]
     pub fn new(chart_type: ChartType, data_range: &str) -> Self {
         Self {
             chart_type,
@@ -889,7 +894,7 @@ impl ChartConfig {
     }
 
     /// Convert to Google Sheets ChartSpec
-    fn to_chart_spec(&self, sheet_id: i32) -> Result<ChartSpec> {
+    pub fn to_chart_spec(&self, sheet_id: i32) -> Result<ChartSpec> {
         let parsed_range = Range::parse(&self.data_range)
             .ok_or_else(|| Error::InvalidRange(self.data_range.clone()))?;
 

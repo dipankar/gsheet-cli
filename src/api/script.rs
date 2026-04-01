@@ -33,7 +33,7 @@ impl ScriptClient {
     pub fn new(auth_manager: &AuthManager) -> Result<Self> {
         let https = google_script1::hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
-            .expect("Failed to load native TLS roots")
+            .map_err(|e| Error::Other(format!("Failed to load native TLS roots: {}", e)))?
             .https_or_http()
             .enable_http1()
             .enable_http2()
@@ -175,7 +175,7 @@ impl ScriptClient {
             .versions_get(script_id, version_number)
             .doit()
             .await
-            .map_err(|e| Error::VersionNotFound(format!("{}:{}", script_id, version_number)))?;
+            .map_err(|_e| Error::VersionNotFound(format!("{}:{}", script_id, version_number)))?;
 
         Ok(VersionInfo::from_api(&version))
     }
@@ -241,7 +241,7 @@ impl ScriptClient {
             .deployments_get(script_id, deployment_id)
             .doit()
             .await
-            .map_err(|e| Error::DeploymentNotFound(deployment_id.to_string()))?;
+            .map_err(|_e| Error::DeploymentNotFound(deployment_id.to_string()))?;
 
         Ok(DeploymentInfo::from_api(&deployment))
     }
@@ -673,6 +673,7 @@ pub struct FunctionInfo {
 
 /// Result of a script execution
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct ScriptResult {
     /// The return value of the function
     pub result: Option<std::collections::HashMap<String, serde_json::Value>>,

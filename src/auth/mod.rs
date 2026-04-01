@@ -14,6 +14,7 @@ use crate::config::{AuthConfig, AuthMethod};
 use crate::error::{AuthError, Result};
 
 use async_trait::async_trait;
+use tracing::{info, instrument};
 
 // Use yup_oauth2 directly for full feature support (including service accounts)
 use google_sheets4::hyper_rustls::HttpsConnector;
@@ -45,6 +46,7 @@ pub fn all_scopes() -> Vec<&'static str> {
 
 /// Trait for authentication providers
 #[async_trait]
+#[allow(dead_code)]
 pub trait AuthProvider: Send + Sync {
     /// Get an access token for API calls
     async fn get_token(&self) -> Result<String>;
@@ -54,6 +56,7 @@ pub trait AuthProvider: Send + Sync {
 }
 
 /// Authentication manager that handles both OAuth and Service Account auth
+#[allow(dead_code)]
 pub struct AuthManager {
     authenticator: GoogleAuthenticator,
     auth_method: AuthMethod,
@@ -61,7 +64,9 @@ pub struct AuthManager {
 
 impl AuthManager {
     /// Create a new auth manager from configuration
+    #[instrument(skip(config))]
     pub async fn from_config(config: &AuthConfig) -> Result<Self> {
+        info!(method = ?config.method, "Initializing authentication");
         match config.method {
             AuthMethod::OAuth => {
                 let client_secret_path = config
@@ -98,6 +103,7 @@ impl AuthManager {
     }
 
     /// Create an OAuth authenticator (for login command)
+    #[allow(dead_code)]
     pub async fn create_oauth(
         client_secret_path: &std::path::Path,
         token_path: &std::path::Path,
@@ -124,6 +130,7 @@ impl AuthManager {
     }
 
     /// Get the authentication method
+    #[allow(dead_code)]
     pub fn method(&self) -> AuthMethod {
         self.auth_method
     }
@@ -164,6 +171,13 @@ async fn create_oauth_authenticator_v2(
 
     if let Some(parent) = token_cache_path.parent() {
         std::fs::create_dir_all(parent)?;
+        // Set directory permissions to 0700 (user only) on Unix systems
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let perms = std::fs::Permissions::from_mode(0o700);
+            let _ = std::fs::set_permissions(parent, perms);
+        }
     }
 
     let auth = yup_oauth2::InstalledFlowAuthenticator::builder(
@@ -175,7 +189,29 @@ async fn create_oauth_authenticator_v2(
         .await
         .map_err(|e| AuthError::OAuth(format!("Failed to create authenticator: {}", e)))?;
 
+    // Secure the token file after creation (if it exists)
+    secure_token_file(token_cache_path);
+
     Ok(auth)
+}
+
+/// Secure token file permissions to 0600 (user read/write only)
+///
+/// This function sets restrictive permissions on token files to prevent
+/// other users from reading sensitive OAuth tokens on shared systems.
+#[cfg(unix)]
+pub fn secure_token_file(token_path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if token_path.exists() {
+        let perms = std::fs::Permissions::from_mode(0o600);
+        let _ = std::fs::set_permissions(token_path, perms);
+    }
+}
+
+/// Secure token file permissions (no-op on non-Unix systems)
+#[cfg(not(unix))]
+pub fn secure_token_file(_token_path: &std::path::Path) {
+    // No-op on non-Unix systems
 }
 
 /// Create a Service Account authenticator using the google-sheets4 re-exported types

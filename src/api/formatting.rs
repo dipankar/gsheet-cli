@@ -61,6 +61,7 @@ impl SheetsClient {
     }
 
     /// Set background color
+    #[allow(dead_code)]
     pub async fn set_background_color(
         &self,
         spreadsheet_id: &str,
@@ -79,6 +80,7 @@ impl SheetsClient {
     }
 
     /// Set text color
+    #[allow(dead_code)]
     pub async fn set_text_color(
         &self,
         spreadsheet_id: &str,
@@ -123,6 +125,7 @@ impl SheetsClient {
     }
 
     /// Set font size
+    #[allow(dead_code)]
     pub async fn set_font_size(
         &self,
         spreadsheet_id: &str,
@@ -159,6 +162,7 @@ impl SheetsClient {
     }
 
     /// Set horizontal alignment
+    #[allow(dead_code)]
     pub async fn set_horizontal_alignment(
         &self,
         spreadsheet_id: &str,
@@ -177,6 +181,7 @@ impl SheetsClient {
     }
 
     /// Set vertical alignment
+    #[allow(dead_code)]
     pub async fn set_vertical_alignment(
         &self,
         spreadsheet_id: &str,
@@ -806,6 +811,7 @@ pub struct BorderStyle {
     pub width: Option<i32>,
 }
 
+#[allow(dead_code)]
 impl BorderStyle {
     pub fn solid(color: Option<Color>) -> Self {
         Self {

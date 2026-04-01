@@ -2,6 +2,7 @@
 
 use crate::auth::AuthManager;
 use crate::error::{Error, Result};
+use tracing::{debug, info, instrument};
 use google_sheets4::api::{
     BatchUpdateSpreadsheetRequest, BatchUpdateValuesRequest, ClearValuesRequest,
     Request as SheetRequest, Spreadsheet, ValueRange,
@@ -22,10 +23,12 @@ pub struct SheetsClient {
 
 impl SheetsClient {
     /// Create a new SheetsClient from an AuthManager
+    #[instrument(skip(auth_manager))]
     pub fn new(auth_manager: &AuthManager) -> Result<Self> {
+        debug!("Creating new SheetsClient");
         let https = google_sheets4::hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
-            .expect("Failed to load native TLS roots")
+            .map_err(|e| Error::Other(format!("Failed to load native TLS roots: {}", e)))?
             .https_or_http()
             .enable_http1()
             .enable_http2()
@@ -40,6 +43,7 @@ impl SheetsClient {
     }
 
     /// Get the underlying Sheets hub for direct API access
+    #[allow(dead_code)]
     pub fn hub(&self) -> &SheetsHub {
         &self.hub
     }
@@ -49,7 +53,9 @@ impl SheetsClient {
     // ==================
 
     /// Get spreadsheet metadata and optionally data
+    #[instrument(skip(self))]
     pub async fn get_spreadsheet(&self, spreadsheet_id: &str) -> Result<Spreadsheet> {
+        info!(spreadsheet_id, "Fetching spreadsheet metadata");
         let (_, spreadsheet) = self
             .hub
             .spreadsheets()
@@ -62,6 +68,7 @@ impl SheetsClient {
     }
 
     /// Get spreadsheet with specific ranges
+    #[allow(dead_code)]
     pub async fn get_spreadsheet_with_ranges(
         &self,
         spreadsheet_id: &str,
@@ -87,7 +94,9 @@ impl SheetsClient {
     // ==================
 
     /// Get values from a range
+    #[instrument(skip(self))]
     pub async fn get_values(&self, spreadsheet_id: &str, range: &str) -> Result<ValueRange> {
+        debug!(spreadsheet_id, range, "Fetching values from range");
         let (_, value_range) = self
             .hub
             .spreadsheets()
@@ -100,6 +109,7 @@ impl SheetsClient {
     }
 
     /// Get values from multiple ranges
+    #[allow(dead_code)]
     pub async fn batch_get_values(
         &self,
         spreadsheet_id: &str,
@@ -120,12 +130,14 @@ impl SheetsClient {
     }
 
     /// Update values in a range
+    #[instrument(skip(self, values))]
     pub async fn update_values(
         &self,
         spreadsheet_id: &str,
         range: &str,
         values: Vec<Vec<serde_json::Value>>,
     ) -> Result<UpdateResult> {
+        info!(spreadsheet_id, range, "Updating values in range");
         let value_range = ValueRange {
             range: Some(range.to_string()),
             values: Some(values),
@@ -150,6 +162,7 @@ impl SheetsClient {
     }
 
     /// Batch update values in multiple ranges
+    #[allow(dead_code)]
     pub async fn batch_update_values(
         &self,
         spreadsheet_id: &str,
@@ -178,12 +191,14 @@ impl SheetsClient {
     }
 
     /// Append values to a sheet
+    #[instrument(skip(self, values))]
     pub async fn append_values(
         &self,
         spreadsheet_id: &str,
         range: &str,
         values: Vec<Vec<serde_json::Value>>,
     ) -> Result<AppendResult> {
+        info!(spreadsheet_id, range, "Appending values to range");
         let value_range = ValueRange {
             range: Some(range.to_string()),
             values: Some(values),
@@ -256,6 +271,7 @@ impl SheetsClient {
 
 /// Result of an update operation
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct UpdateResult {
     pub updated_cells: usize,
     pub updated_rows: usize,
@@ -265,6 +281,7 @@ pub struct UpdateResult {
 
 /// Result of a batch update values operation
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct BatchUpdateResult {
     pub total_updated_cells: usize,
     pub total_updated_rows: usize,
@@ -274,6 +291,7 @@ pub struct BatchUpdateResult {
 
 /// Result of an append operation
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct AppendResult {
     pub updated_cells: usize,
     pub updated_rows: usize,
@@ -282,6 +300,7 @@ pub struct AppendResult {
 
 /// Result of a batch update (sheets/formatting) operation
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct BatchUpdateResponse {
     pub spreadsheet_id: String,
     pub replies: Vec<google_sheets4::api::Response>,

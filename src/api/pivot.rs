@@ -190,6 +190,7 @@ impl std::str::FromStr for SummarizeFunction {
 
 /// Calculated display types for pivot values
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[allow(clippy::enum_variant_names)]
 pub enum CalculatedDisplayType {
     PercentOfRowTotal,
     PercentOfColumnTotal,
@@ -386,21 +387,21 @@ fn build_pivot_table(
     let rows: Vec<PivotGroup> = config
         .rows
         .iter()
-        .map(|g| build_pivot_group(g))
+        .map(build_pivot_group)
         .collect();
 
     // Build column groups
     let columns: Vec<PivotGroup> = config
         .columns
         .iter()
-        .map(|g| build_pivot_group(g))
+        .map(build_pivot_group)
         .collect();
 
     // Build values
     let values: Vec<PivotValue> = config
         .values
         .iter()
-        .map(|v| build_pivot_value(v))
+        .map(build_pivot_value)
         .collect();
 
     Ok(PivotTable {
@@ -453,7 +454,7 @@ fn extract_pivot_info(
     let source_range = pivot
         .source
         .as_ref()
-        .map(|s| format_grid_range(s))
+        .map(format_grid_range)
         .unwrap_or_default();
 
     let rows = pivot

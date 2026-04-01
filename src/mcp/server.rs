@@ -24,12 +24,12 @@ pub async fn run(args: McpArgs, cli: &Cli) -> Result<()> {
             run_stdio_server(config).await?;
         }
         "http" | "sse" => {
-            eprintln!("HTTP/SSE transport not yet implemented");
-            return Ok(());
+            let server = super::http_transport::HttpMcpServer::new(config, args.port)?;
+            server.run().await?;
         }
         _ => {
             return Err(crate::error::Error::Other(format!(
-                "Unknown transport: {}. Use 'stdio'",
+                "Unknown transport: {}. Use 'stdio', 'http', or 'sse'",
                 args.transport
             )));
         }
@@ -40,28 +40,29 @@ pub async fn run(args: McpArgs, cli: &Cli) -> Result<()> {
 
 /// JSON-RPC request structure
 #[derive(Debug, Deserialize)]
-struct JsonRpcRequest {
-    jsonrpc: String,
-    id: Option<Value>,
-    method: String,
-    params: Option<Value>,
+#[allow(dead_code)]
+pub struct JsonRpcRequest {
+    pub jsonrpc: String,
+    pub id: Option<Value>,
+    pub method: String,
+    pub params: Option<Value>,
 }
 
 /// JSON-RPC response structure
 #[derive(Debug, Serialize)]
-struct JsonRpcResponse {
-    jsonrpc: String,
-    id: Option<Value>,
+pub struct JsonRpcResponse {
+    pub jsonrpc: String,
+    pub id: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<Value>,
+    pub result: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<JsonRpcError>,
+    pub error: Option<JsonRpcError>,
 }
 
 #[derive(Debug, Serialize)]
-struct JsonRpcError {
-    code: i32,
-    message: String,
+pub struct JsonRpcError {
+    pub code: i32,
+    pub message: String,
 }
 
 async fn run_stdio_server(config: AppConfig) -> Result<()> {
@@ -103,7 +104,7 @@ async fn run_stdio_server(config: AppConfig) -> Result<()> {
             }
         };
 
-        let response = handle_request(&tools, request).await;
+        let response = handle_rpc_request(&tools, request).await;
 
         writeln!(stdout, "{}", serde_json::to_string(&response)?)?;
         stdout.flush()?;
@@ -112,7 +113,8 @@ async fn run_stdio_server(config: AppConfig) -> Result<()> {
     Ok(())
 }
 
-async fn handle_request(tools: &GSheetTools, request: JsonRpcRequest) -> JsonRpcResponse {
+/// Handle a JSON-RPC request (used by both stdio and HTTP transports)
+pub async fn handle_rpc_request(tools: &GSheetTools, request: JsonRpcRequest) -> JsonRpcResponse {
     let result = match request.method.as_str() {
         "initialize" => {
             Ok(serde_json::json!({

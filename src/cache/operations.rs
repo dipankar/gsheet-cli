@@ -1,12 +1,12 @@
 //! Cache CRUD operations
 
 use crate::error::{CacheError, Result};
-use chrono::{DateTime, Utc};
 use duckdb::params;
 
 use super::db::CacheDb;
 use super::schema::{CachedCell, CachedSheet, CachedSpreadsheet};
 
+#[allow(dead_code)]
 impl CacheDb {
     // ==================
     // Spreadsheet Operations

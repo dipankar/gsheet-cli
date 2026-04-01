@@ -1,11 +1,12 @@
 //! Credential storage and management
 
 use crate::config::{AuthConfig, AuthMethod};
-use crate::error::{AuthError, Result};
+use crate::error::Result;
 use std::path::PathBuf;
 
 /// Credential status information
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct CredentialStatus {
     pub method: Option<AuthMethod>,
     pub is_authenticated: bool,
@@ -16,6 +17,7 @@ pub struct CredentialStatus {
 
 impl CredentialStatus {
     /// Check the current credential status from config
+    #[allow(dead_code)]
     pub fn from_config(config: &AuthConfig) -> Result<Self> {
         match config.method {
             AuthMethod::OAuth => {
@@ -54,6 +56,7 @@ impl CredentialStatus {
 }
 
 // Helper trait for sync context
+#[allow(dead_code)]
 trait AwaitCompat {
     fn await_compat(self) -> bool;
 }
@@ -106,6 +109,7 @@ pub fn check_credentials_sync(config: &AuthConfig) -> CredentialStatus {
 }
 
 /// Check if any authentication is configured
+#[allow(dead_code)]
 pub fn is_auth_configured(config: &AuthConfig) -> bool {
     match config.method {
         AuthMethod::OAuth => {

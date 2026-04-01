@@ -205,6 +205,7 @@ async fn get(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,
@@ -280,17 +281,30 @@ async fn update_title(
 }
 
 async fn update_from_json(
-    _client: &crate::api::SheetsClient,
-    _spreadsheet_id: &str,
-    _id: i32,
-    _json_path: &std::path::Path,
+    client: &crate::api::SheetsClient,
+    spreadsheet_id: &str,
+    id: i32,
+    json_path: &std::path::Path,
 ) -> Result<()> {
-    // TODO: Implement full chart update from JSON
-    println!("Full chart update from JSON is not yet implemented.");
-    println!("Use --title to update the chart title.");
+    // Read and parse the JSON config
+    let content = std::fs::read_to_string(json_path)?;
+    let config: ChartConfig = serde_json::from_str(&content)?;
+
+    // Get the current chart to find its sheet_id
+    let chart_info = client.get_chart(spreadsheet_id, id).await?;
+    let sheet_id = chart_info.sheet_id;
+
+    // Convert config to ChartSpec
+    let chart_spec = config.to_chart_spec(sheet_id)?;
+
+    // Update the chart
+    client.update_chart(spreadsheet_id, id, chart_spec).await?;
+
+    print_success(&format!("Updated chart {} from {}", id, json_path.display()));
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn move_chart(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,
@@ -333,6 +347,7 @@ async fn delete(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_bubble(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,
@@ -422,6 +437,7 @@ async fn create_histogram(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_treemap(
     client: &crate::api::SheetsClient,
     spreadsheet_id: &str,

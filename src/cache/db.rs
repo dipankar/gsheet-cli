@@ -2,19 +2,21 @@
 
 use crate::config::CacheConfig;
 use crate::error::{CacheError, Result};
-use duckdb::{Connection, params};
-use std::path::Path;
+use duckdb::Connection;
 use std::sync::{Arc, Mutex};
+use tracing::info;
 
 /// DuckDB cache database manager
 pub struct CacheDb {
     pub(crate) conn: Arc<Mutex<Connection>>,
 }
 
+#[allow(dead_code)]
 impl CacheDb {
     /// Open or create the cache database
     pub fn open(config: &CacheConfig) -> Result<Self> {
         let db_path = config.db_path()?;
+        info!(path = ?db_path, "Opening cache database");
 
         // Ensure parent directory exists
         if let Some(parent) = db_path.parent() {
@@ -150,5 +152,136 @@ impl std::fmt::Display for CacheStats {
         writeln!(f, "  Sheets: {}", self.sheet_count)?;
         writeln!(f, "  Cells: {}", self.cell_count)?;
         writeln!(f, "  Dirty cells: {}", self.dirty_cell_count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_open_in_memory() {
+        let db = CacheDb::open_in_memory().unwrap();
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.spreadsheet_count, 0);
+        assert_eq!(stats.sheet_count, 0);
+        assert_eq!(stats.cell_count, 0);
+        assert_eq!(stats.dirty_cell_count, 0);
+    }
+
+    #[test]
+    fn test_execute_simple_query() {
+        let db = CacheDb::open_in_memory().unwrap();
+        // The schema is already initialized, test a simple insert
+        let result = db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"test_id" as &dyn duckdb::ToSql, &"Test Spreadsheet"],
+        );
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_get_stats_after_insert() {
+        let db = CacheDb::open_in_memory().unwrap();
+
+        // Insert a spreadsheet
+        db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"test_id" as &dyn duckdb::ToSql, &"Test Spreadsheet"],
+        ).unwrap();
+
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.spreadsheet_count, 1);
+    }
+
+    #[test]
+    fn test_clear_all() {
+        let db = CacheDb::open_in_memory().unwrap();
+
+        // Insert a spreadsheet
+        db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"test_id" as &dyn duckdb::ToSql, &"Test Spreadsheet"],
+        ).unwrap();
+
+        // Verify it was inserted
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.spreadsheet_count, 1);
+
+        // Clear all
+        db.clear_all().unwrap();
+
+        // Verify it was cleared
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.spreadsheet_count, 0);
+    }
+
+    #[test]
+    fn test_connection_returns_arc() {
+        let db = CacheDb::open_in_memory().unwrap();
+        let conn = db.connection();
+        assert!(Arc::strong_count(&conn) >= 1);
+    }
+
+    #[test]
+    fn test_cache_stats_display() {
+        let stats = CacheStats {
+            spreadsheet_count: 1,
+            sheet_count: 2,
+            cell_count: 100,
+            dirty_cell_count: 5,
+        };
+        let display = format!("{}", stats);
+        assert!(display.contains("Spreadsheets: 1"));
+        assert!(display.contains("Sheets: 2"));
+        assert!(display.contains("Cells: 100"));
+        assert!(display.contains("Dirty cells: 5"));
+    }
+
+    #[test]
+    fn test_transaction() {
+        let db = CacheDb::open_in_memory().unwrap();
+
+        // Begin transaction
+        db.begin_transaction().unwrap();
+
+        // Insert within transaction
+        db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"txn_test" as &dyn duckdb::ToSql, &"Transaction Test"],
+        ).unwrap();
+
+        // Commit
+        db.commit().unwrap();
+
+        // Verify committed
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.spreadsheet_count, 1);
+    }
+
+    #[test]
+    fn test_query_with_mapper() {
+        let db = CacheDb::open_in_memory().unwrap();
+
+        // Insert test data
+        db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"id1" as &dyn duckdb::ToSql, &"Sheet 1"],
+        ).unwrap();
+        db.execute(
+            "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
+            &[&"id2" as &dyn duckdb::ToSql, &"Sheet 2"],
+        ).unwrap();
+
+        // Query with mapper
+        let results: Vec<String> = db.query(
+            "SELECT id FROM spreadsheets ORDER BY id",
+            &[],
+            |row| Ok(row.get::<_, String>(0)?),
+        ).unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0], "id1");
+        assert_eq!(results[1], "id2");
     }
 }
