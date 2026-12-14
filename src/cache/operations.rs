@@ -51,7 +51,7 @@ impl CacheDb {
             .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let result = conn.query_row(
-            "SELECT id, title, locale, time_zone, last_synced_at, etag FROM spreadsheets WHERE id = ?",
+            "SELECT id, title, locale, time_zone, strftime(last_synced_at, '%Y-%m-%dT%H:%M:%SZ'), etag FROM spreadsheets WHERE id = ?",
             [spreadsheet_id],
             |row| {
                 Ok(CachedSpreadsheet {
@@ -80,7 +80,7 @@ impl CacheDb {
             .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
-            "SELECT id, title, locale, time_zone, last_synced_at, etag FROM spreadsheets ORDER BY title"
+            "SELECT id, title, locale, time_zone, strftime(last_synced_at, '%Y-%m-%dT%H:%M:%SZ'), etag FROM spreadsheets ORDER BY title"
         )?;
 
         let rows = stmt.query_map([], |row| {
@@ -176,7 +176,7 @@ impl CacheDb {
             .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
-            "SELECT spreadsheet_id, id, title, index_, sheet_type, row_count, column_count, frozen_row_count, frozen_column_count, last_synced_at FROM sheets WHERE spreadsheet_id = ? ORDER BY index_"
+            "SELECT spreadsheet_id, id, title, index_, sheet_type, row_count, column_count, frozen_row_count, frozen_column_count, strftime(last_synced_at, '%Y-%m-%dT%H:%M:%SZ') FROM sheets WHERE spreadsheet_id = ? ORDER BY index_"
         )?;
 
         let rows = stmt.query_map([spreadsheet_id], |row| {
@@ -260,7 +260,7 @@ impl CacheDb {
             .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let result = conn.query_row(
-            "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, cached_at, is_dirty FROM cells WHERE spreadsheet_id = ? AND sheet_id = ? AND row = ? AND col = ?",
+            "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, strftime(cached_at, '%Y-%m-%dT%H:%M:%SZ'), is_dirty FROM cells WHERE spreadsheet_id = ? AND sheet_id = ? AND row = ? AND col = ?",
             params![spreadsheet_id, sheet_id, row, col],
             |row| {
                 let value_str: Option<String> = row.get(4)?;
@@ -297,7 +297,7 @@ impl CacheDb {
             .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
-            "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, cached_at, is_dirty FROM cells WHERE spreadsheet_id = ? AND is_dirty = true ORDER BY sheet_id, row, col"
+            "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, strftime(cached_at, '%Y-%m-%dT%H:%M:%SZ'), is_dirty FROM cells WHERE spreadsheet_id = ? AND is_dirty = true ORDER BY sheet_id, row, col"
         )?;
 
         let rows = stmt.query_map([spreadsheet_id], |row| {
@@ -364,5 +364,78 @@ impl CacheDb {
             params![spreadsheet_id, sheet_id],
         )?;
         Ok(rows)
+    }
+
+    /// Delete the non-dirty cells of one sheet.
+    pub fn delete_clean_sheet_cells(&self, spreadsheet_id: &str, sheet_id: i32) -> Result<usize> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
+        let rows = conn.execute(
+            "DELETE FROM cells WHERE spreadsheet_id = ? AND sheet_id = ? AND is_dirty = false",
+            params![spreadsheet_id, sheet_id],
+        )?;
+        Ok(rows)
+    }
+
+    /// Delete one sheet's metadata row (cells are handled separately).
+    pub fn delete_sheet_row(&self, spreadsheet_id: &str, sheet_id: i32) -> Result<()> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
+        let dirty: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM cells WHERE spreadsheet_id = ? AND sheet_id = ? AND is_dirty = true",
+            params![spreadsheet_id, sheet_id],
+            |row| row.get(0),
+        )?;
+        if dirty == 0 {
+            conn.execute(
+                "DELETE FROM sheets WHERE spreadsheet_id = ? AND id = ?",
+                params![spreadsheet_id, sheet_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Clear dirty flags only for cells whose sheet is known (i.e. was pushed).
+    pub fn clear_dirty_flags_for_known_sheets(&self, spreadsheet_id: &str) -> Result<usize> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
+        let rows = conn.execute(
+            "UPDATE cells SET is_dirty = false WHERE spreadsheet_id = ? AND is_dirty = true \
+             AND sheet_id IN (SELECT id FROM sheets WHERE spreadsheet_id = ?)",
+            params![spreadsheet_id, spreadsheet_id],
+        )?;
+        Ok(rows)
+    }
+
+    /// Drop cached values for a spreadsheet after a remote write and mark it
+    /// as never synced. Dirty (unpushed) cells are kept.
+    pub fn invalidate_spreadsheet(&self, spreadsheet_id: &str) -> Result<()> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
+        conn.execute(
+            "DELETE FROM cells WHERE spreadsheet_id = ? AND is_dirty = false",
+            [spreadsheet_id],
+        )?;
+        conn.execute(
+            "DELETE FROM cell_formats WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
+        conn.execute(
+            "UPDATE spreadsheets SET last_synced_at = NULL WHERE id = ?",
+            [spreadsheet_id],
+        )?;
+        conn.execute(
+            "UPDATE sheets SET last_synced_at = NULL WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
+        Ok(())
     }
 }

@@ -3,6 +3,7 @@
 use crate::api::{SheetsClient, SpreadsheetInfo};
 use crate::error::Result;
 use chrono::Utc;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use super::db::CacheDb;
@@ -34,6 +35,7 @@ impl SyncResult {
         }
     }
 
+    #[allow(dead_code)] // used by the library API and tests
     pub fn failed(error: String, duration: std::time::Duration) -> Self {
         Self {
             cells_synced: 0,
@@ -75,33 +77,112 @@ impl<'a> SyncManager<'a> {
         Self { db, client }
     }
 
-    /// Pull data from Google Sheets to local cache
+    /// Pull data from Google Sheets to local cache.
+    ///
+    /// The cached copy of the spreadsheet is replaced, not merged: cells that
+    /// were cleared remotely and sheets that were deleted remotely are removed
+    /// from the cache. Locally modified (dirty) cells are left untouched so a
+    /// later `push` does not lose them. All sheet values are fetched with a
+    /// single `values.batchGet` call to keep quota usage low.
     pub async fn pull(&self, spreadsheet_id: &str) -> Result<SyncResult> {
         let start = Instant::now();
 
-        // Fetch spreadsheet metadata
-        let spreadsheet = match self.client.get_spreadsheet(spreadsheet_id).await {
-            Ok(s) => s,
-            Err(e) => return Ok(SyncResult::failed(e.to_string(), start.elapsed())),
-        };
-
+        // Errors here (auth, 404, quota, network) propagate so callers get a
+        // proper exit code instead of a "FAILED" status with exit 0.
+        let spreadsheet = self.client.get_spreadsheet(spreadsheet_id).await?;
         let info = SpreadsheetInfo::from_spreadsheet(&spreadsheet);
 
-        // Cache spreadsheet metadata
-        let cached_spreadsheet = CachedSpreadsheet {
+        let ranges: Vec<String> = info
+            .sheets
+            .iter()
+            .map(|s| quote_sheet_title(&s.title))
+            .collect();
+        let range_refs: Vec<&str> = ranges.iter().map(|s| s.as_str()).collect();
+        let (value_ranges, fetch_error) = if range_refs.is_empty() {
+            (Vec::new(), None)
+        } else {
+            match self
+                .client
+                .batch_get_values(spreadsheet_id, &range_refs)
+                .await
+            {
+                Ok(v) => (v, None),
+                Err(e) => (Vec::new(), Some(e.to_string())),
+            }
+        };
+
+        let dirty: HashSet<(i32, i32, i32)> = self
+            .db
+            .get_dirty_cells(spreadsheet_id)?
+            .into_iter()
+            .map(|c| (c.sheet_id, c.row, c.col))
+            .collect();
+
+        self.db.begin_transaction()?;
+        let outcome = self.write_snapshot(
+            spreadsheet_id,
+            &info,
+            &value_ranges,
+            &dirty,
+            fetch_error.is_none(),
+        );
+        match outcome {
+            Ok((cells_synced, sheets_synced)) => {
+                self.db.commit()?;
+                let mut result = SyncResult::success(cells_synced, sheets_synced, start.elapsed());
+                if let Some(err) = fetch_error {
+                    result.status = SyncStatus::Partial;
+                    result.error = Some(format!(
+                        "sheet metadata cached but cell values could not be fetched (cached values removed): {}",
+                        err
+                    ));
+                }
+                Ok(result)
+            }
+            Err(e) => {
+                let _ = self.db.rollback();
+                Err(e)
+            }
+        }
+    }
+
+    fn write_snapshot(
+        &self,
+        spreadsheet_id: &str,
+        info: &SpreadsheetInfo,
+        value_ranges: &[google_sheets4::api::ValueRange],
+        dirty: &HashSet<(i32, i32, i32)>,
+        values_ok: bool,
+    ) -> Result<(usize, usize)> {
+        let synced_at = now_iso();
+        self.db.upsert_spreadsheet(&CachedSpreadsheet {
             id: info.id.clone(),
             title: info.title.clone(),
             locale: info.locale.clone(),
             time_zone: info.time_zone.clone(),
-            last_synced_at: Some(now_iso()),
+            // Only a complete snapshot counts as "synced".
+            last_synced_at: if values_ok {
+                Some(synced_at.clone())
+            } else {
+                None
+            },
             etag: None,
-        };
-        self.db.upsert_spreadsheet(&cached_spreadsheet)?;
+        })?;
 
-        // Cache sheet metadata
+        // Drop sheets that no longer exist remotely (and their clean cells).
+        let remote_ids: HashSet<i32> = info.sheets.iter().map(|s| s.id).collect();
+        for cached in self.db.get_sheets(spreadsheet_id)? {
+            if !remote_ids.contains(&cached.id) {
+                self.db
+                    .delete_clean_sheet_cells(spreadsheet_id, cached.id)?;
+                self.db.delete_sheet_row(spreadsheet_id, cached.id)?;
+            }
+        }
+
         let mut sheets_synced = 0;
-        for sheet in &info.sheets {
-            let cached_sheet = CachedSheet {
+        let mut cells_synced = 0;
+        for (idx, sheet) in info.sheets.iter().enumerate() {
+            self.db.upsert_sheet(&CachedSheet {
                 spreadsheet_id: spreadsheet_id.to_string(),
                 id: sheet.id,
                 title: sheet.title.clone(),
@@ -111,121 +192,103 @@ impl<'a> SyncManager<'a> {
                 column_count: Some(sheet.column_count),
                 frozen_row_count: sheet.frozen_row_count,
                 frozen_column_count: sheet.frozen_column_count,
-                last_synced_at: Some(now_iso()),
-            };
-            self.db.upsert_sheet(&cached_sheet)?;
+                last_synced_at: Some(synced_at.clone()),
+            })?;
             sheets_synced += 1;
-        }
 
-        // Fetch and cache cell data for each sheet
-        let mut cells_synced = 0;
-        for sheet in &info.sheets {
-            let range = format!("'{}'", sheet.title);
-            match self.client.get_values(spreadsheet_id, &range).await {
-                Ok(value_range) => {
-                    if let Some(values) = value_range.values {
-                        for (row_idx, row) in values.iter().enumerate() {
-                            for (col_idx, value) in row.iter().enumerate() {
-                                let cached_cell = CachedCell {
-                                    spreadsheet_id: spreadsheet_id.to_string(),
-                                    sheet_id: sheet.id,
-                                    row: row_idx as i32,
-                                    col: col_idx as i32,
-                                    value: Some(value.clone()),
-                                    formatted_value: None,
-                                    formula: None,
-                                    hyperlink: None,
-                                    note: None,
-                                    cached_at: now_iso(),
-                                    is_dirty: false,
-                                };
-                                self.db.upsert_cell(&cached_cell)?;
-                                cells_synced += 1;
-                            }
-                        }
+            // Replace, don't merge: remove every clean cell of this sheet first.
+            self.db.delete_clean_sheet_cells(spreadsheet_id, sheet.id)?;
+
+            let Some(values) = value_ranges.get(idx).and_then(|vr| vr.values.as_ref()) else {
+                continue;
+            };
+            for (row_idx, row) in values.iter().enumerate() {
+                for (col_idx, value) in row.iter().enumerate() {
+                    let key = (sheet.id, row_idx as i32, col_idx as i32);
+                    if dirty.contains(&key) {
+                        continue;
                     }
-                }
-                Err(e) => {
-                    tracing::warn!("Failed to fetch data for sheet '{}': {}", sheet.title, e);
+                    self.db.upsert_cell(&CachedCell {
+                        spreadsheet_id: spreadsheet_id.to_string(),
+                        sheet_id: sheet.id,
+                        row: row_idx as i32,
+                        col: col_idx as i32,
+                        value: Some(value.clone()),
+                        formatted_value: None,
+                        formula: None,
+                        hyperlink: None,
+                        note: None,
+                        cached_at: synced_at.clone(),
+                        is_dirty: false,
+                    })?;
+                    cells_synced += 1;
                 }
             }
         }
-
-        Ok(SyncResult::success(
-            cells_synced,
-            sheets_synced,
-            start.elapsed(),
-        ))
+        Ok((cells_synced, sheets_synced))
     }
 
-    /// Push local changes to Google Sheets
+    /// Push local changes to Google Sheets.
+    ///
+    /// All dirty cells are sent in a single `values.batchUpdate` request. Dirty
+    /// flags are cleared only if that request succeeds; on failure they stay set
+    /// and the error is returned, so no local edit is silently dropped.
     pub async fn push(&self, spreadsheet_id: &str) -> Result<SyncResult> {
         let start = Instant::now();
 
-        // Get all dirty cells
         let dirty_cells = self.db.get_dirty_cells(spreadsheet_id)?;
-
         if dirty_cells.is_empty() {
-            return Ok(SyncResult {
-                cells_synced: 0,
-                sheets_synced: 0,
-                duration_ms: start.elapsed().as_millis(),
-                status: SyncStatus::Success,
-                error: None,
+            return Ok(SyncResult::success(0, 0, start.elapsed()));
+        }
+
+        let sheet_titles: HashMap<i32, String> = self
+            .db
+            .get_sheets(spreadsheet_id)?
+            .into_iter()
+            .map(|s| (s.id, s.title))
+            .collect();
+
+        let mut data = Vec::new();
+        let mut skipped = 0;
+        for cell in &dirty_cells {
+            let Some(title) = sheet_titles.get(&cell.sheet_id) else {
+                skipped += 1;
+                continue;
+            };
+            let range = format!(
+                "{}!{}{}",
+                quote_sheet_title(title),
+                crate::api::types::CellRef::index_to_column(cell.col as u32),
+                cell.row + 1
+            );
+            let value = cell
+                .value
+                .clone()
+                .unwrap_or(serde_json::Value::String(String::new()));
+            data.push(google_sheets4::api::ValueRange {
+                range: Some(range),
+                values: Some(vec![vec![value]]),
+                ..Default::default()
             });
         }
 
-        // Get sheet info to map sheet_id to title
-        let sheets = self.db.get_sheets(spreadsheet_id)?;
-        let sheet_titles: std::collections::HashMap<i32, String> =
-            sheets.into_iter().map(|s| (s.id, s.title)).collect();
-
-        // Group cells by sheet for batch updates
-        let mut cells_by_sheet: std::collections::HashMap<i32, Vec<&CachedCell>> =
-            std::collections::HashMap::new();
-        for cell in &dirty_cells {
-            cells_by_sheet.entry(cell.sheet_id).or_default().push(cell);
+        let cells_synced = data.len();
+        if !data.is_empty() {
+            self.client
+                .batch_update_values(spreadsheet_id, data)
+                .await?;
         }
+        self.db.clear_dirty_flags_for_known_sheets(spreadsheet_id)?;
 
-        let mut cells_synced = 0;
-
-        for (sheet_id, cells) in cells_by_sheet {
-            let sheet_title = match sheet_titles.get(&sheet_id) {
-                Some(title) => title,
-                None => continue,
-            };
-
-            // Convert cells to value ranges for update
-            for cell in cells {
-                let range = format!(
-                    "'{}'!{}{}",
-                    sheet_title,
-                    crate::api::types::CellRef::index_to_column(cell.col as u32),
-                    cell.row + 1
-                );
-
-                let value = cell
-                    .value
-                    .clone()
-                    .unwrap_or(serde_json::Value::String(String::new()));
-
-                match self
-                    .client
-                    .update_values(spreadsheet_id, &range, vec![vec![value]])
-                    .await
-                {
-                    Ok(_) => cells_synced += 1,
-                    Err(e) => {
-                        tracing::warn!("Failed to push cell at {}: {}", range, e);
-                    }
-                }
-            }
+        let mut result = SyncResult::success(cells_synced, 0, start.elapsed());
+        if skipped > 0 {
+            result.status = SyncStatus::Partial;
+            result.error = Some(format!(
+                "{} dirty cell(s) belong to sheets missing from the cache and were not pushed",
+                skipped
+            ));
         }
-
-        // Clear dirty flags
-        self.db.clear_dirty_flags(spreadsheet_id)?;
-
-        Ok(SyncResult::success(cells_synced, 0, start.elapsed()))
+        Ok(result)
     }
 
     /// Two-way sync: push local changes, then pull remote
@@ -251,9 +314,50 @@ impl<'a> SyncManager<'a> {
     }
 }
 
+/// Quote a sheet title for use in an A1 range (`'It''s'`).
+pub fn quote_sheet_title(title: &str) -> String {
+    format!("'{}'", title.replace('\'', "''"))
+}
+
+/// Invalidate cached data for a spreadsheet after a write went to the API.
+///
+/// Called by the API client after every successful write so the local cache
+/// never silently holds pre-write data. Does nothing if the cache database has
+/// not been created yet. Failures are reported on stderr (never ignored
+/// silently) but do not fail the write that already succeeded.
+pub fn invalidate_after_write(config: &crate::config::CacheConfig, spreadsheet_id: &str) {
+    if !config.enabled {
+        return;
+    }
+    let Ok(path) = config.db_path() else { return };
+    if !path.exists() {
+        return;
+    }
+    let result = CacheDb::open(config).and_then(|db| {
+        if db.spreadsheet_exists(spreadsheet_id)? {
+            db.invalidate_spreadsheet(spreadsheet_id)
+        } else {
+            Ok(())
+        }
+    });
+    if let Err(e) = result {
+        tracing::warn!(
+            "write succeeded but the local cache for {} could not be invalidated ({}); run `gsheet cache invalidate {}`",
+            spreadsheet_id,
+            e,
+            spreadsheet_id
+        );
+    }
+}
+
 /// Check if cache needs refresh based on TTL
-#[allow(dead_code)]
+///
+/// A missing timestamp (never synced, or invalidated by a write) is always
+/// stale. `ttl_seconds = 0` disables time-based expiry.
 pub fn needs_refresh(last_synced: Option<&str>, ttl_seconds: u64) -> bool {
+    if ttl_seconds == 0 {
+        return last_synced.is_none();
+    }
     match last_synced {
         Some(ts) => match chrono::DateTime::parse_from_rfc3339(ts) {
             Ok(parsed) => {
