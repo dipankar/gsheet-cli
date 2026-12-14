@@ -389,14 +389,14 @@ fn parse_value_specs(input: &str) -> Result<Vec<PivotValueConfig>> {
         .map(|part| {
             let parts: Vec<&str> = part.trim().split(':').collect();
             if parts.len() != 2 {
-                return Err(crate::error::Error::Other(format!(
+                return Err(crate::error::Error::Usage(format!(
                     "Invalid value spec: {}. Expected format: column:FUNCTION",
                     part
                 )));
             }
 
             let column: i32 = parts[0].parse().map_err(|_| {
-                crate::error::Error::Other(format!("Invalid column number: {}", parts[0]))
+                crate::error::Error::Usage(format!("Invalid column number: {}", parts[0]))
             })?;
 
             let function: SummarizeFunction = parts[1].parse()?;

@@ -155,15 +155,21 @@ async fn delete(
     force: bool,
 ) -> Result<()> {
     if !force {
-        print!("Are you sure you want to delete sheet '{}'? (y/N): ", name);
-        use std::io::Write;
-        std::io::stdout().flush()?;
+        use std::io::{IsTerminal, Write};
+        if !std::io::stdin().is_terminal() {
+            return Err(Error::Usage(format!(
+                "refusing to delete sheet '{}' without confirmation; pass --yes (or --force) when not running interactively",
+                name
+            )));
+        }
+        eprint!("Are you sure you want to delete sheet '{}'? (y/N): ", name);
+        std::io::stderr().flush()?;
 
         let mut input = String::new();
         std::io::stdin().read_line(&mut input)?;
 
         if !input.trim().eq_ignore_ascii_case("y") {
-            println!("Cancelled");
+            eprintln!("Cancelled");
             return Ok(());
         }
     }
@@ -196,10 +202,9 @@ async fn info(
         Some(n) => client.get_sheet_by_name(spreadsheet_id, n).await?,
         None => {
             let sheets = client.list_sheets(spreadsheet_id).await?;
-            sheets
-                .into_iter()
-                .next()
-                .ok_or_else(|| crate::error::Error::Other("No sheets found".into()))?
+            sheets.into_iter().next().ok_or_else(|| {
+                crate::error::Error::SheetNotFound("(spreadsheet has no sheets)".into())
+            })?
         }
     };
 
@@ -248,7 +253,7 @@ async fn freeze(
     columns: Option<i32>,
 ) -> Result<()> {
     if rows.is_none() && columns.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --rows or --columns must be specified".into(),
         ));
     }
@@ -340,7 +345,7 @@ async fn auto_resize(
     rows: Option<String>,
 ) -> Result<()> {
     if columns.is_none() && rows.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --columns or --rows must be specified".into(),
         ));
     }
@@ -388,7 +393,7 @@ async fn hide(
     columns: Option<String>,
 ) -> Result<()> {
     if rows.is_none() && columns.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --rows or --columns must be specified".into(),
         ));
     }
@@ -428,7 +433,7 @@ async fn show(
     columns: Option<String>,
 ) -> Result<()> {
     if rows.is_none() && columns.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --rows or --columns must be specified".into(),
         ));
     }
@@ -538,7 +543,7 @@ async fn resize(
     columns: Option<i32>,
 ) -> Result<()> {
     if rows.is_none() && columns.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --rows or --columns must be specified".into(),
         ));
     }
@@ -577,7 +582,7 @@ fn parse_column_range(s: &str) -> Result<(i32, i32)> {
             let end = column_letter_to_index(parts[1])?;
             Ok((start, end + 1))
         }
-        _ => Err(Error::Other(format!("Invalid column range: {}", s))),
+        _ => Err(Error::Usage(format!("Invalid column range: {}", s))),
     }
 }
 
@@ -588,19 +593,19 @@ fn parse_row_range(s: &str) -> Result<(i32, i32)> {
         1 => {
             let row: i32 = parts[0]
                 .parse()
-                .map_err(|_| Error::Other(format!("Invalid row number: {}", parts[0])))?;
+                .map_err(|_| Error::Usage(format!("Invalid row number: {}", parts[0])))?;
             Ok((row - 1, row)) // Convert to 0-based
         }
         2 => {
             let start: i32 = parts[0]
                 .parse()
-                .map_err(|_| Error::Other(format!("Invalid row number: {}", parts[0])))?;
+                .map_err(|_| Error::Usage(format!("Invalid row number: {}", parts[0])))?;
             let end: i32 = parts[1]
                 .parse()
-                .map_err(|_| Error::Other(format!("Invalid row number: {}", parts[1])))?;
+                .map_err(|_| Error::Usage(format!("Invalid row number: {}", parts[1])))?;
             Ok((start - 1, end)) // Convert to 0-based
         }
-        _ => Err(Error::Other(format!("Invalid row range: {}", s))),
+        _ => Err(Error::Usage(format!("Invalid row range: {}", s))),
     }
 }
 
@@ -611,7 +616,7 @@ fn column_letter_to_index(col: &str) -> Result<i32> {
 
     for c in col.chars() {
         if !c.is_ascii_alphabetic() {
-            return Err(Error::Other(format!("Invalid column letter: {}", col)));
+            return Err(Error::Usage(format!("Invalid column letter: {}", col)));
         }
         result = result * 26 + (c as i32 - 'A' as i32 + 1);
     }

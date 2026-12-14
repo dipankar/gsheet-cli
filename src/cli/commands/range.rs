@@ -93,7 +93,7 @@ async fn set(
     } else if let Some(json_str) = json {
         serde_json::from_str(&json_str)?
     } else {
-        return Err(crate::error::Error::Other(
+        return Err(crate::error::Error::Usage(
             "Either --file or --json must be provided".into(),
         ));
     };

@@ -990,7 +990,7 @@ impl std::str::FromStr for LegendPosition {
             "RIGHT" | "RIGHT_LEGEND" => Ok(LegendPosition::Right),
             "TOP" | "TOP_LEGEND" => Ok(LegendPosition::Top),
             "NONE" | "NO_LEGEND" => Ok(LegendPosition::None),
-            _ => Err(Error::Other(format!("Unknown legend position: {}", s))),
+            _ => Err(Error::Usage(format!("Unknown legend position: {}", s))),
         }
     }
 }

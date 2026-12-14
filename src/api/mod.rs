@@ -6,6 +6,7 @@ pub mod cells;
 pub mod charts;
 pub mod client;
 pub mod formatting;
+pub mod http;
 pub mod pivot;
 pub mod script;
 pub mod sheets;

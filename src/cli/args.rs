@@ -11,19 +11,25 @@ use crate::config::OutputFormat;
 #[command(propagate_version = true)]
 pub struct Cli {
     /// Configuration file path
-    #[arg(short, long, global = true)]
+    #[arg(short, long, global = true, env = "GSHEET_CONFIG")]
     pub config: Option<PathBuf>,
 
     /// Spreadsheet profile to use
-    #[arg(short, long, global = true)]
+    #[arg(short, long, global = true, env = "GSHEET_PROFILE")]
     pub profile: Option<String>,
 
     /// Spreadsheet ID (overrides profile)
-    #[arg(short, long, global = true)]
+    #[arg(short, long, global = true, env = "GSHEET_SPREADSHEET")]
     pub spreadsheet: Option<String>,
 
-    /// Output format
-    #[arg(short, long, global = true, default_value = "table")]
+    /// Output format (default: config `output.format`, else table)
+    #[arg(
+        short,
+        long,
+        global = true,
+        default_value = "table",
+        env = "GSHEET_OUTPUT"
+    )]
     pub output: OutputFormat,
 
     /// Suppress non-essential output
@@ -34,7 +40,7 @@ pub struct Cli {
     #[arg(short, long, global = true, action = clap::ArgAction::Count)]
     pub verbose: u8,
 
-    /// Bypass cache for this operation
+    /// Accepted for compatibility (reads always go to the API)
     #[arg(long, global = true)]
     pub no_cache: bool,
 
@@ -141,8 +147,8 @@ pub enum SheetCommands {
         /// Sheet name to delete
         name: String,
 
-        /// Skip confirmation prompt
-        #[arg(long)]
+        /// Skip confirmation prompt (required when stdin is not a terminal)
+        #[arg(long, visible_alias = "yes", short = 'y')]
         force: bool,
     },
 

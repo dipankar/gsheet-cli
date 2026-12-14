@@ -178,9 +178,42 @@ pub fn print_error(msg: &str) {
     eprintln!("Error: {}", msg);
 }
 
-/// Print a success message
+static OUTPUT: std::sync::OnceLock<(OutputFormat, bool)> = std::sync::OnceLock::new();
+
+/// Record the resolved output format and `--quiet` flag (called once from main).
+pub fn init(format: OutputFormat, quiet: bool) {
+    let _ = OUTPUT.set((format, quiet));
+}
+
+fn current() -> (OutputFormat, bool) {
+    OUTPUT
+        .get()
+        .copied()
+        .unwrap_or((OutputFormat::Table, false))
+}
+
+/// The JSON line printed for a successful mutating command in JSON mode.
+pub fn success_json(msg: &str) -> serde_json::Value {
+    serde_json::json!({ "status": "ok", "message": msg })
+}
+
+/// Print a success message.
+///
+/// In JSON mode this prints `{"status":"ok","message":"..."}` so stdout stays
+/// machine-readable; with `--quiet` in table/CSV mode nothing is printed.
 pub fn print_success(msg: &str) {
-    println!("{}", msg);
+    match current() {
+        (OutputFormat::Json, _) => println!("{}", success_json(msg)),
+        (_, true) => {}
+        _ => println!("{}", msg),
+    }
+}
+
+/// Print progress/status chatter. Goes to stderr so stdout carries only results.
+pub fn print_progress(msg: &str) {
+    if !current().1 {
+        eprintln!("{}", msg);
+    }
 }
 
 /// Print a warning message

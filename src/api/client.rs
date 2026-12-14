@@ -1,7 +1,9 @@
 //! Google Sheets API client wrapper
 
+use super::http::{build_http_client, timed, RetryDelegate};
 use crate::auth::AuthManager;
-use crate::error::{Error, Result};
+use crate::config::CacheConfig;
+use crate::error::Result;
 use google_sheets4::api::{
     BatchUpdateSpreadsheetRequest, BatchUpdateValuesRequest, ClearValuesRequest,
     Request as SheetRequest, Spreadsheet, ValueRange,
@@ -9,9 +11,7 @@ use google_sheets4::api::{
 use google_sheets4::hyper_rustls::HttpsConnector;
 use google_sheets4::Sheets;
 use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::client::legacy::Client as HyperClient;
-use hyper_util::rt::TokioExecutor;
-use tracing::{debug, info, instrument};
+use tracing::{debug, instrument};
 
 /// Type alias for the Sheets hub
 pub type SheetsHub = Sheets<HttpsConnector<HttpConnector>>;
@@ -19,6 +19,9 @@ pub type SheetsHub = Sheets<HttpsConnector<HttpConnector>>;
 /// High-level client for Google Sheets operations
 pub struct SheetsClient {
     hub: SheetsHub,
+    /// When set, local cache entries for a spreadsheet are invalidated after
+    /// every successful write so the cache never silently holds stale data.
+    cache: Option<CacheConfig>,
 }
 
 impl SheetsClient {
@@ -26,20 +29,35 @@ impl SheetsClient {
     #[instrument(skip(auth_manager))]
     pub fn new(auth_manager: &AuthManager) -> Result<Self> {
         debug!("Creating new SheetsClient");
-        let https = google_sheets4::hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .map_err(|e| Error::Other(format!("Failed to load native TLS roots: {}", e)))?
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .build();
-
-        let client = HyperClient::builder(TokioExecutor::new()).build(https);
-
-        // Use the authenticator directly - it's already the correct type
+        let client = build_http_client()?;
         let hub = Sheets::new(client, auth_manager.authenticator().clone());
+        Ok(Self { hub, cache: None })
+    }
 
-        Ok(Self { hub })
+    /// Create a client with a static bearer token against a custom endpoint
+    /// (e.g. a mock server in tests).
+    #[allow(dead_code)] // used by the library API and tests
+    pub fn with_token_and_base_url(token: String, base_url: &str) -> Result<Self> {
+        let client = build_http_client()?;
+        let mut hub = Sheets::new(client, token);
+        let base = format!("{}/", base_url.trim_end_matches('/'));
+        hub.root_url(base.clone());
+        hub.base_url(base);
+        Ok(Self { hub, cache: None })
+    }
+
+    /// Invalidate the local cache for a spreadsheet after each write.
+    pub fn with_cache_invalidation(mut self, cache: &CacheConfig) -> Self {
+        if cache.enabled {
+            self.cache = Some(cache.clone());
+        }
+        self
+    }
+
+    fn after_write(&self, spreadsheet_id: &str) {
+        if let Some(cfg) = &self.cache {
+            crate::cache::invalidate_after_write(cfg, spreadsheet_id);
+        }
     }
 
     /// Get the underlying Sheets hub for direct API access
@@ -55,14 +73,17 @@ impl SheetsClient {
     /// Get spreadsheet metadata and optionally data
     #[instrument(skip(self))]
     pub async fn get_spreadsheet(&self, spreadsheet_id: &str) -> Result<Spreadsheet> {
-        info!(spreadsheet_id, "Fetching spreadsheet metadata");
-        let (_, spreadsheet) = self
-            .hub
-            .spreadsheets()
-            .get(spreadsheet_id)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        debug!(spreadsheet_id, "Fetching spreadsheet metadata");
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .get(spreadsheet_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, spreadsheet) = dlg.finish(outcome)?;
 
         Ok(spreadsheet)
     }
@@ -80,11 +101,9 @@ impl SheetsClient {
             call = call.add_ranges(range);
         }
 
-        let (_, spreadsheet) = call
-            .include_grid_data(true)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(call.include_grid_data(true).delegate(&mut dlg).doit()).await;
+        let (_, spreadsheet) = dlg.finish(outcome)?;
 
         Ok(spreadsheet)
     }
@@ -97,13 +116,16 @@ impl SheetsClient {
     #[instrument(skip(self))]
     pub async fn get_values(&self, spreadsheet_id: &str, range: &str) -> Result<ValueRange> {
         debug!(spreadsheet_id, range, "Fetching values from range");
-        let (_, value_range) = self
-            .hub
-            .spreadsheets()
-            .values_get(spreadsheet_id, range)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .values_get(spreadsheet_id, range)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, value_range) = dlg.finish(outcome)?;
 
         Ok(value_range)
     }
@@ -121,10 +143,9 @@ impl SheetsClient {
             call = call.add_ranges(range);
         }
 
-        let (_, response) = call
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(call.delegate(&mut dlg).doit()).await;
+        let (_, response) = dlg.finish(outcome)?;
 
         Ok(response.value_ranges.unwrap_or_default())
     }
@@ -137,21 +158,25 @@ impl SheetsClient {
         range: &str,
         values: Vec<Vec<serde_json::Value>>,
     ) -> Result<UpdateResult> {
-        info!(spreadsheet_id, range, "Updating values in range");
+        debug!(spreadsheet_id, range, "Updating values in range");
         let value_range = ValueRange {
             range: Some(range.to_string()),
             values: Some(values),
             ..Default::default()
         };
 
-        let (_, response) = self
-            .hub
-            .spreadsheets()
-            .values_update(value_range, spreadsheet_id, range)
-            .value_input_option("USER_ENTERED")
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .values_update(value_range, spreadsheet_id, range)
+                .value_input_option("USER_ENTERED")
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
+        self.after_write(spreadsheet_id);
 
         Ok(UpdateResult {
             updated_cells: response.updated_cells.unwrap_or(0) as usize,
@@ -174,13 +199,17 @@ impl SheetsClient {
             ..Default::default()
         };
 
-        let (_, response) = self
-            .hub
-            .spreadsheets()
-            .values_batch_update(request, spreadsheet_id)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .values_batch_update(request, spreadsheet_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
+        self.after_write(spreadsheet_id);
 
         Ok(BatchUpdateResult {
             total_updated_cells: response.total_updated_cells.unwrap_or(0) as usize,
@@ -198,22 +227,26 @@ impl SheetsClient {
         range: &str,
         values: Vec<Vec<serde_json::Value>>,
     ) -> Result<AppendResult> {
-        info!(spreadsheet_id, range, "Appending values to range");
+        debug!(spreadsheet_id, range, "Appending values to range");
         let value_range = ValueRange {
             range: Some(range.to_string()),
             values: Some(values),
             ..Default::default()
         };
 
-        let (_, response) = self
-            .hub
-            .spreadsheets()
-            .values_append(value_range, spreadsheet_id, range)
-            .value_input_option("USER_ENTERED")
-            .insert_data_option("INSERT_ROWS")
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .values_append(value_range, spreadsheet_id, range)
+                .value_input_option("USER_ENTERED")
+                .insert_data_option("INSERT_ROWS")
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
+        self.after_write(spreadsheet_id);
 
         let updates = response.updates.unwrap_or_default();
 
@@ -228,13 +261,17 @@ impl SheetsClient {
     pub async fn clear_values(&self, spreadsheet_id: &str, range: &str) -> Result<String> {
         let request = ClearValuesRequest::default();
 
-        let (_, response) = self
-            .hub
-            .spreadsheets()
-            .values_clear(request, spreadsheet_id, range)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .values_clear(request, spreadsheet_id, range)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
+        self.after_write(spreadsheet_id);
 
         Ok(response.cleared_range.unwrap_or_default())
     }
@@ -254,13 +291,17 @@ impl SheetsClient {
             ..Default::default()
         };
 
-        let (_, response) = self
-            .hub
-            .spreadsheets()
-            .batch_update(request, spreadsheet_id)
-            .doit()
-            .await
-            .map_err(|e| Error::api(-1, e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .spreadsheets()
+                .batch_update(request, spreadsheet_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
+        self.after_write(spreadsheet_id);
 
         Ok(BatchUpdateResponse {
             spreadsheet_id: response.spreadsheet_id.unwrap_or_default(),

@@ -35,7 +35,7 @@ pub fn get_spreadsheet_id(cli: &Cli, config: &AppConfig) -> Result<String> {
         }
     }
 
-    Err(Error::Other(
+    Err(Error::Usage(
         "No spreadsheet specified. Use -s <ID> or -p <profile>".into(),
     ))
 }
@@ -43,7 +43,7 @@ pub fn get_spreadsheet_id(cli: &Cli, config: &AppConfig) -> Result<String> {
 /// Helper to create an authenticated SheetsClient
 pub async fn create_client(config: &AppConfig) -> Result<SheetsClient> {
     let auth_manager = AuthManager::from_config(&config.auth).await?;
-    SheetsClient::new(&auth_manager)
+    Ok(SheetsClient::new(&auth_manager)?.with_cache_invalidation(&config.cache))
 }
 
 /// Helper to create a cache database

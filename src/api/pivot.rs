@@ -182,7 +182,7 @@ impl std::str::FromStr for SummarizeFunction {
             "VAR" => Ok(SummarizeFunction::Var),
             "VARP" => Ok(SummarizeFunction::VarP),
             "CUSTOM" => Ok(SummarizeFunction::Custom),
-            _ => Err(Error::Other(format!("Unknown summarize function: {}", s))),
+            _ => Err(Error::Usage(format!("Unknown summarize function: {}", s))),
         }
     }
 }

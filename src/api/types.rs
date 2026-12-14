@@ -10,20 +10,17 @@ pub struct CellRef {
 }
 
 impl CellRef {
-    /// Parse a cell reference string (e.g., "A1", "AA10")
+    /// Parse a cell reference string (e.g., "A1", "AA10", "$B$2")
     pub fn parse(s: &str) -> Option<Self> {
-        let s = s.trim();
-        let mut col_end = 0;
+        let s: String = s.trim().chars().filter(|c| *c != '$').collect();
+        let col_end = s
+            .char_indices()
+            .find(|(_, c)| !c.is_ascii_alphabetic())
+            .map(|(i, _)| i)
+            .unwrap_or(s.len());
 
-        for (i, c) in s.char_indices() {
-            if c.is_ascii_alphabetic() {
-                col_end = i + c.len_utf8();
-            } else {
-                break;
-            }
-        }
-
-        if col_end == 0 {
+        // Sheets allows at most 18,278 columns (ZZZ); also guards against overflow.
+        if col_end == 0 || col_end > 3 {
             return None;
         }
 
@@ -84,9 +81,17 @@ impl Range {
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
 
-        // Check for sheet prefix
-        let (sheet, range_part) = if let Some(pos) = s.find('!') {
-            let sheet_name = s[..pos].trim_matches('\'').to_string();
+        // The sheet prefix ends at the last '!' (sheet names may contain '!').
+        let (sheet, range_part) = if let Some(pos) = s.rfind('!') {
+            let raw = s[..pos].trim();
+            let sheet_name = if raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\'') {
+                raw[1..raw.len() - 1].replace("''", "'")
+            } else {
+                raw.to_string()
+            };
+            if sheet_name.is_empty() {
+                return None;
+            }
             (Some(sheet_name), &s[pos + 1..])
         } else {
             (None, s)
@@ -94,8 +99,18 @@ impl Range {
 
         // Check for range separator
         if let Some(pos) = range_part.find(':') {
-            let start = CellRef::parse(&range_part[..pos])?;
-            let end = CellRef::parse(&range_part[pos + 1..])?;
+            let a = CellRef::parse(&range_part[..pos])?;
+            let b = CellRef::parse(&range_part[pos + 1..])?;
+            // Normalise reversed ranges such as "C5:A1" to "A1:C5".
+            let (c1, c2) = (a.column_index(), b.column_index());
+            let start = CellRef {
+                column: CellRef::index_to_column(c1.min(c2)),
+                row: a.row.min(b.row),
+            };
+            let end = CellRef {
+                column: CellRef::index_to_column(c1.max(c2)),
+                row: a.row.max(b.row),
+            };
             Some(Self {
                 sheet,
                 start,
@@ -120,10 +135,10 @@ impl Range {
 
         match &self.sheet {
             Some(sheet) => {
-                if sheet.contains(' ') || sheet.contains('\'') {
-                    format!("'{}'!{}", sheet, range_str)
-                } else {
+                if sheet.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     format!("{}!{}", sheet, range_str)
+                } else {
+                    format!("'{}'!{}", sheet.replace('\'', "''"), range_str)
                 }
             }
             None => range_str,
@@ -384,6 +399,27 @@ mod tests {
 
         let range = Range::parse("'My Sheet'!A1").unwrap();
         assert_eq!(range.to_a1_notation(), "'My Sheet'!A1");
+    }
+
+    #[test]
+    fn test_range_parse_quoted_sheet_with_specials() {
+        let r = Range::parse("'It''s Q1!'!B2:C3").unwrap();
+        assert_eq!(r.sheet.as_deref(), Some("It's Q1!"));
+        assert_eq!(r.start.to_string(), "B2");
+        assert_eq!(r.to_a1_notation(), "'It''s Q1!'!B2:C3");
+    }
+
+    #[test]
+    fn test_range_parse_reversed_and_absolute() {
+        let r = Range::parse("$C$5:A1").unwrap();
+        assert_eq!(r.start.to_string(), "A1");
+        assert_eq!(r.end.unwrap().to_string(), "C5");
+    }
+
+    #[test]
+    fn test_cell_ref_rejects_overlong_column() {
+        assert!(CellRef::parse("ZZZZZZZZ1").is_none());
+        assert!(CellRef::parse("ZZZ1").is_some());
     }
 
     #[test]

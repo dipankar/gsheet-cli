@@ -7,6 +7,7 @@
 //! - Function execution
 //! - Metrics and process monitoring
 
+use super::http::{build_http_client, timed, RetryDelegate};
 use crate::auth::AuthManager;
 use crate::error::{Error, Result};
 use google_script1::api::{
@@ -16,9 +17,15 @@ use google_script1::api::{
 use google_script1::hyper_rustls::HttpsConnector;
 use google_script1::Script;
 use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::client::legacy::Client as HyperClient;
-use hyper_util::rt::TokioExecutor;
 use serde::{Deserialize, Serialize};
+
+/// Map a 404 to a more specific not-found error; keep other errors as-is.
+fn not_found_as(err: Error, specific: impl FnOnce() -> Error) -> Error {
+    match err {
+        Error::Api { code: 404, .. } => specific(),
+        other => other,
+    }
+}
 
 /// Type alias for the Script hub
 pub type ScriptHub = Script<HttpsConnector<HttpConnector>>;
@@ -31,15 +38,7 @@ pub struct ScriptClient {
 impl ScriptClient {
     /// Create a new ScriptClient from an AuthManager
     pub fn new(auth_manager: &AuthManager) -> Result<Self> {
-        let https = google_script1::hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .map_err(|e| Error::Other(format!("Failed to load native TLS roots: {}", e)))?
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .build();
-
-        let client = HyperClient::builder(TokioExecutor::new()).build(https);
+        let client = build_http_client()?;
         let hub = Script::new(client, auth_manager.authenticator().clone());
 
         Ok(Self { hub })
@@ -60,26 +59,25 @@ impl ScriptClient {
             parent_id: parent_id.map(|s| s.to_string()),
         };
 
-        let (_, project) = self
-            .hub
-            .projects()
-            .create(request)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .create(request)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, project) = dlg.finish(outcome)?;
 
         Ok(ProjectInfo::from_api(&project))
     }
 
     /// Get project metadata
     pub async fn get_project(&self, script_id: &str) -> Result<ProjectInfo> {
-        let (_, project) = self
-            .hub
-            .projects()
-            .get(script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(self.hub.projects().get(script_id).delegate(&mut dlg).doit()).await;
+        let (_, project) = dlg.finish(outcome)?;
 
         Ok(ProjectInfo::from_api(&project))
     }
@@ -96,10 +94,9 @@ impl ScriptClient {
             call = call.version_number(v);
         }
 
-        let (_, content) = call
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(call.delegate(&mut dlg).doit()).await;
+        let (_, content) = dlg.finish(outcome)?;
 
         let files = content
             .files
@@ -121,12 +118,16 @@ impl ScriptClient {
             files: Some(api_files),
         };
 
-        self.hub
-            .projects()
-            .update_content(content, script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .update_content(content, script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        dlg.finish(outcome)?;
 
         Ok(())
     }
@@ -146,39 +147,52 @@ impl ScriptClient {
             ..Default::default()
         };
 
-        let (_, created) = self
-            .hub
-            .projects()
-            .versions_create(version, script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .versions_create(version, script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, created) = dlg.finish(outcome)?;
 
         Ok(VersionInfo::from_api(&created))
     }
 
     /// Get a specific version
     pub async fn get_version(&self, script_id: &str, version_number: i32) -> Result<VersionInfo> {
-        let (_, version) = self
-            .hub
-            .projects()
-            .versions_get(script_id, version_number)
-            .doit()
-            .await
-            .map_err(|_e| Error::VersionNotFound(format!("{}:{}", script_id, version_number)))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .versions_get(script_id, version_number)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, version) = dlg.finish(outcome).map_err(|e| {
+            not_found_as(e, || {
+                Error::VersionNotFound(format!("{}:{}", script_id, version_number))
+            })
+        })?;
 
         Ok(VersionInfo::from_api(&version))
     }
 
     /// List all versions
     pub async fn list_versions(&self, script_id: &str) -> Result<Vec<VersionInfo>> {
-        let (_, response) = self
-            .hub
-            .projects()
-            .versions_list(script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .versions_list(script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
 
         let versions = response
             .versions
@@ -208,13 +222,16 @@ impl ScriptClient {
             ..Default::default()
         };
 
-        let (_, created) = self
-            .hub
-            .projects()
-            .deployments_create(config, script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .deployments_create(config, script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, created) = dlg.finish(outcome)?;
 
         Ok(DeploymentInfo::from_api(&created))
     }
@@ -225,26 +242,34 @@ impl ScriptClient {
         script_id: &str,
         deployment_id: &str,
     ) -> Result<DeploymentInfo> {
-        let (_, deployment) = self
-            .hub
-            .projects()
-            .deployments_get(script_id, deployment_id)
-            .doit()
-            .await
-            .map_err(|_e| Error::DeploymentNotFound(deployment_id.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .deployments_get(script_id, deployment_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, deployment) = dlg.finish(outcome).map_err(|e| {
+            not_found_as(e, || Error::DeploymentNotFound(deployment_id.to_string()))
+        })?;
 
         Ok(DeploymentInfo::from_api(&deployment))
     }
 
     /// List all deployments
     pub async fn list_deployments(&self, script_id: &str) -> Result<Vec<DeploymentInfo>> {
-        let (_, response) = self
-            .hub
-            .projects()
-            .deployments_list(script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .deployments_list(script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
 
         let deployments = response
             .deployments
@@ -275,25 +300,32 @@ impl ScriptClient {
             deployment_config: Some(config),
         };
 
-        let (_, updated) = self
-            .hub
-            .projects()
-            .deployments_update(request, script_id, deployment_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .deployments_update(request, script_id, deployment_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, updated) = dlg.finish(outcome)?;
 
         Ok(DeploymentInfo::from_api(&updated))
     }
 
     /// Delete a deployment
     pub async fn delete_deployment(&self, script_id: &str, deployment_id: &str) -> Result<()> {
-        self.hub
-            .projects()
-            .deployments_delete(script_id, deployment_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .deployments_delete(script_id, deployment_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        dlg.finish(outcome)?;
 
         Ok(())
     }
@@ -304,27 +336,33 @@ impl ScriptClient {
 
     /// Get project metrics
     pub async fn get_metrics(&self, script_id: &str) -> Result<ScriptMetrics> {
-        let (_, metrics) = self
-            .hub
-            .projects()
-            .get_metrics(script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .projects()
+                .get_metrics(script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, metrics) = dlg.finish(outcome)?;
 
         Ok(ScriptMetrics::from_api(&metrics))
     }
 
     /// List processes for a script
     pub async fn list_script_processes(&self, script_id: &str) -> Result<Vec<ProcessInfo>> {
-        let (_, response) = self
-            .hub
-            .processes()
-            .list_script_processes()
-            .script_id(script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(
+            self.hub
+                .processes()
+                .list_script_processes()
+                .script_id(script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, response) = dlg.finish(outcome)?;
 
         let processes = response
             .processes
@@ -338,13 +376,9 @@ impl ScriptClient {
 
     /// List all user processes
     pub async fn list_processes(&self) -> Result<Vec<ProcessInfo>> {
-        let (_, response) = self
-            .hub
-            .processes()
-            .list()
-            .doit()
-            .await
-            .map_err(|e| Error::ScriptProject(e.to_string()))?;
+        let mut dlg = RetryDelegate::idempotent();
+        let outcome = timed(self.hub.processes().list().delegate(&mut dlg).doit()).await;
+        let (_, response) = dlg.finish(outcome)?;
 
         let processes = response
             .processes
@@ -379,13 +413,16 @@ impl ScriptClient {
             ..Default::default()
         };
 
-        let (_, operation) = self
-            .hub
-            .scripts()
-            .run(request, script_id)
-            .doit()
-            .await
-            .map_err(|e| Error::Script(e.to_string()))?;
+        let mut dlg = RetryDelegate::non_idempotent();
+        let outcome = timed(
+            self.hub
+                .scripts()
+                .run(request, script_id)
+                .delegate(&mut dlg)
+                .doit(),
+        )
+        .await;
+        let (_, operation) = dlg.finish(outcome)?;
 
         // Check for execution errors
         if let Some(error) = operation.error {

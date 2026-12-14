@@ -65,8 +65,24 @@ impl SheetsClient {
         range: &str,
         pattern: &str,
     ) -> Result<Vec<CellMatch>> {
-        let values = self.get_values(spreadsheet_id, range).await?;
+        // Validate the pattern before spending an API call.
         let regex = regex::Regex::new(pattern)?;
+        let values = self.get_values(spreadsheet_id, range).await?;
+
+        // Values are relative to the top-left of the returned range, so offset
+        // them to report absolute cell references (e.g. a match in the first
+        // cell of "B5:D10" is B5, not A1).
+        let (row_off, col_off) = values
+            .range
+            .as_deref()
+            .and_then(super::types::Range::parse)
+            .map(|r| {
+                (
+                    r.start.row_index() as usize,
+                    r.start.column_index() as usize,
+                )
+            })
+            .unwrap_or((0, 0));
 
         let mut matches = Vec::new();
 
@@ -79,10 +95,11 @@ impl SheetsClient {
                     };
 
                     if regex.is_match(&cell_str) {
+                        let col = col_off + col_idx;
                         matches.push(CellMatch {
-                            row: row_idx + 1,
-                            col: col_idx + 1,
-                            col_letter: super::types::CellRef::index_to_column(col_idx as u32),
+                            row: row_off + row_idx + 1,
+                            col: col + 1,
+                            col_letter: super::types::CellRef::index_to_column(col as u32),
                             value: cell_str,
                         });
                     }
@@ -115,6 +132,7 @@ impl CellMatch {
 pub fn parse_csv_to_values(csv_data: &str) -> Result<Vec<Vec<serde_json::Value>>> {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
+        .flexible(true)
         .from_reader(csv_data.as_bytes());
 
     let mut values = Vec::new();
@@ -169,12 +187,12 @@ pub fn values_to_csv(values: &[Vec<serde_json::Value>]) -> String {
 // Implement From<csv::Error> for our Error type
 impl From<csv::Error> for crate::error::Error {
     fn from(err: csv::Error) -> Self {
-        crate::error::Error::Other(format!("CSV error: {}", err))
+        crate::error::Error::Usage(format!("CSV error: {}", err))
     }
 }
 
 impl From<regex::Error> for crate::error::Error {
     fn from(err: regex::Error) -> Self {
-        crate::error::Error::Other(format!("Regex error: {}", err))
+        crate::error::Error::Usage(format!("Regex error: {}", err))
     }
 }

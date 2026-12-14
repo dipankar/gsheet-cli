@@ -908,7 +908,7 @@ impl std::str::FromStr for BorderStyleType {
             "DASHED" => Ok(BorderStyleType::Dashed),
             "DOTTED" => Ok(BorderStyleType::Dotted),
             "DOUBLE" => Ok(BorderStyleType::Double),
-            _ => Err(crate::error::Error::Other(format!(
+            _ => Err(crate::error::Error::Usage(format!(
                 "Unknown border style: {}",
                 s
             ))),
@@ -945,7 +945,7 @@ impl std::str::FromStr for MergeType {
             "ALL" | "MERGE_ALL" => Ok(MergeType::All),
             "COLUMNS" | "MERGE_COLUMNS" => Ok(MergeType::Columns),
             "ROWS" | "MERGE_ROWS" => Ok(MergeType::Rows),
-            _ => Err(crate::error::Error::Other(format!(
+            _ => Err(crate::error::Error::Usage(format!(
                 "Unknown merge type: {}",
                 s
             ))),

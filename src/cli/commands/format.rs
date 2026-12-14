@@ -100,7 +100,7 @@ async fn color(
     let fg_color = fg.as_ref().map(|c| parse_color(c)).transpose()?;
 
     if bg_color.is_none() && fg_color.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --bg or --fg must be specified".into(),
         ));
     }
@@ -159,7 +159,7 @@ async fn font(
     size: Option<i32>,
 ) -> Result<()> {
     if family.is_none() && size.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --family or --size must be specified".into(),
         ));
     }
@@ -205,7 +205,7 @@ async fn align(
         .transpose()?;
 
     if h_align.is_none() && v_align.is_none() {
-        return Err(Error::Other(
+        return Err(Error::Usage(
             "At least one of --horizontal or --vertical must be specified".into(),
         ));
     }
@@ -248,7 +248,7 @@ fn parse_h_alignment(s: &str) -> Result<HorizontalAlignment> {
         "left" => Ok(HorizontalAlignment::Left),
         "center" => Ok(HorizontalAlignment::Center),
         "right" => Ok(HorizontalAlignment::Right),
-        _ => Err(Error::Other(format!(
+        _ => Err(Error::Usage(format!(
             "Invalid horizontal alignment: {}. Use left, center, or right",
             s
         ))),
@@ -260,7 +260,7 @@ fn parse_v_alignment(s: &str) -> Result<VerticalAlignment> {
         "top" => Ok(VerticalAlignment::Top),
         "middle" => Ok(VerticalAlignment::Middle),
         "bottom" => Ok(VerticalAlignment::Bottom),
-        _ => Err(Error::Other(format!(
+        _ => Err(Error::Usage(format!(
             "Invalid vertical alignment: {}. Use top, middle, or bottom",
             s
         ))),
@@ -323,7 +323,7 @@ fn parse_wrap_strategy(s: &str) -> Result<WrapStrategy> {
         "overflow" | "overflow_cell" => Ok(WrapStrategy::OverflowCell),
         "clip" => Ok(WrapStrategy::Clip),
         "wrap" => Ok(WrapStrategy::Wrap),
-        _ => Err(Error::Other(format!(
+        _ => Err(Error::Usage(format!(
             "Invalid wrap strategy: {}. Use overflow, clip, or wrap",
             s
         ))),
