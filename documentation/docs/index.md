@@ -1,12 +1,14 @@
 # gsheet-cli
 
-**A blazing-fast CLI for Google Sheets with local DuckDB caching and MCP server support**
+**A CLI for Google Sheets with local DuckDB caching and MCP server support**
+
+Unofficial. Not affiliated with or endorsed by Google.
 
 ---
 
 ## What is gsheet-cli?
 
-gsheet-cli is a comprehensive command-line interface for managing Google Sheets. It provides full access to the Google Sheets API v4, with powerful features like local caching, Apps Script management, and AI assistant integration via MCP.
+gsheet-cli is a command-line interface for managing Google Sheets through the Google Sheets API v4. It covers sheets, cells, ranges, formatting, charts and pivot tables, plus local caching, Apps Script management, and AI assistant integration via MCP.
 
 ## Key Features
 

@@ -1,5 +1,5 @@
 site_name: gsheet-cli Documentation
-site_description: A blazing-fast CLI for Google Sheets with local DuckDB caching and MCP server support
+site_description: Unofficial CLI for Google Sheets with local DuckDB caching and MCP server support
 site_author: Dipankar
 repo_url: https://github.com/dipankar/gsheet-cli
 repo_name: dipankar/gsheet-cli

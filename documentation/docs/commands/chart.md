@@ -25,14 +25,14 @@ gsheet chart get <ID>
 Create a new chart.
 
 ```bash
-gsheet chart create --type <TYPE> --data <RANGE> [OPTIONS]
+gsheet chart create --chart-type <TYPE> --data <RANGE> [OPTIONS]
 ```
 
 **Required Options:**
 
 | Option | Description |
 |--------|-------------|
-| `--type <TYPE>` | Chart type |
+| `-t, --chart-type <TYPE>` | Chart type |
 | `--data <RANGE>` | Data range in A1 notation |
 
 **Optional:**
@@ -81,13 +81,13 @@ gsheet chart create --type <TYPE> --data <RANGE> [OPTIONS]
 
 ```bash
 # Basic column chart
-gsheet -s ID chart create --type column --data "A1:B10" --title "Sales"
+gsheet -s ID chart create --chart-type column --data "A1:B10" --title "Sales"
 
 # Pie chart with legend
-gsheet -s ID chart create --type pie --data "A1:B5" --title "Distribution" --legend right
+gsheet -s ID chart create --chart-type pie --data "A1:B5" --title "Distribution" --legend right
 
 # Stacked bar chart
-gsheet -s ID chart create --type bar --data "A1:C10" --title "Quarterly" --stacked
+gsheet -s ID chart create --chart-type bar --data "A1:C10" --title "Quarterly" --stacked
 ```
 
 ### chart update
@@ -240,13 +240,13 @@ gsheet chart org --labels <RANGE> [OPTIONS]
 
 ```bash
 # Create column chart for monthly sales
-gsheet -s ID chart create --type column \
+gsheet -s ID chart create --chart-type column \
   --data "Sales!A1:B12" \
   --title "Monthly Sales 2024" \
   --legend bottom
 
 # Create pie chart for category breakdown
-gsheet -s ID chart create --type pie \
+gsheet -s ID chart create --chart-type pie \
   --data "Categories!A1:B5" \
   --title "Sales by Category"
 ```

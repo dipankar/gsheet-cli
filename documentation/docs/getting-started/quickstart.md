@@ -125,10 +125,10 @@ gsheet -p mydata sheet delete "Old Sheet" --force
 
 ```bash
 # Create a bar chart
-gsheet -p mydata chart create --type bar --data "A1:B10" --title "Sales by Region"
+gsheet -p mydata chart create --chart-type bar --data "A1:B10" --title "Sales by Region"
 
 # Create a pie chart
-gsheet -p mydata chart create --type pie --data "A1:B5" --title "Market Share"
+gsheet -p mydata chart create --chart-type pie --data "A1:B5" --title "Market Share"
 
 # List existing charts
 gsheet -p mydata chart list

@@ -1,6 +1,6 @@
 # Caching System
 
-gsheet-cli includes a powerful caching system built on DuckDB, providing fast local access and offline capabilities.
+gsheet-cli includes a caching layer built on DuckDB that serves repeated reads locally and supports offline access.
 
 ## How Caching Works
 

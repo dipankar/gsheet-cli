@@ -31,6 +31,14 @@ The script will:
 4. Optionally install shell completions
 5. Optionally add `PREFIX/bin` to your PATH
 
+## From crates.io
+
+```bash
+cargo install gsheet-cli
+```
+
+This installs the `gsheet` binary to `~/.cargo/bin`.
+
 ## From Source
 
 gsheet-cli is built with Rust. Clone and build from source:

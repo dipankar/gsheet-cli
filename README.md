@@ -1,51 +1,48 @@
 # gsheet-cli
 
-![Rust](https://img.shields.io/badge/rust-2021-orange?logo=rust)
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.1.0-green)
-![Google Sheets API](https://img.shields.io/badge/Google%20Sheets-API%20v4-4285F4?logo=googlesheets)
-![MCP Compatible](https://img.shields.io/badge/MCP-compatible-purple)
-![DuckDB](https://img.shields.io/badge/cache-DuckDB-yellow)
+A command-line interface and MCP server for Google Sheets that reads, writes and formats spreadsheets, with a local DuckDB cache for repeated reads.
 
-> **A blazing-fast CLI for Google Sheets with local DuckDB caching and MCP server support**
+Unofficial. Not affiliated with or endorsed by Google.
 
-## Features
+[![crates.io](https://img.shields.io/crates/v/gsheet-cli.svg)](https://crates.io/crates/gsheet-cli)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-- **Full Sheets API** - Read, write, format cells and ranges with A1 notation
-- **14 Chart Types** - Line, bar, pie, scatter, bubble, candlestick, and more
-- **Pivot Tables** - Create, update, and refresh pivot tables programmatically
-- **Apps Script** - Manage script projects, versions, deployments, and execution
-- **Local Caching** - DuckDB-powered offline access with bi-directional sync
-- **Dual Auth** - OAuth 2.0 interactive flow or service account for automation
-- **MCP Server** - Expose tools for Claude and other AI assistants
-- **Multiple Outputs** - Table, JSON, or CSV output formats
-- **Profiles** - Named spreadsheet profiles for quick switching
-- **Shell Completions** - Bash, Zsh, Fish, and PowerShell support
+## Why
 
-## Installation
+- **Sheets API v4 commands**: `sheet`, `cell`, `range` and `format` with A1 notation.
+- **Charts and pivots**: 14 chart types (line, bar, column, pie, area, scatter, combo, bubble, candlestick, histogram, treemap, scorecard, waterfall, org) and pivot tables.
+- **Apps Script**: manage script projects, versions and deployments, and run functions.
+- **Local cache**: DuckDB cache with `cache sync`, `pull` and `push`.
+- **Auth**: OAuth 2.0 (interactive) or a service account for automation.
+- **MCP server**: `gsheet mcp` exposes read, write, format and script tools to MCP clients.
+- **Output**: table, JSON or CSV; named spreadsheet profiles; shell completions.
 
-### Quick Install
+## Install
+
+```bash
+# From crates.io (installs the `gsheet` binary)
+cargo install gsheet-cli
+
+# Latest from GitHub
+cargo install --git https://github.com/dipankar/gsheet-cli
+```
+
+Build from source:
+
+```bash
+git clone https://github.com/dipankar/gsheet-cli
+cd gsheet-cli
+cargo build --release
+# binary: target/release/gsheet
+```
+
+`install.sh` wraps the source build (installs Rust if missing, optional shell completions):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dipankar/gsheet-cli/main/install.sh | bash
 ```
 
-Or with options:
-
-```bash
-./install.sh --prefix ~/.local --completions
-```
-
-### From Source
-
-```bash
-git clone https://github.com/dipankar/gsheet-cli.git
-cd gsheet-cli
-cargo build --release
-cp target/release/gsheet ~/.local/bin/
-```
-
-## Quick Start
+## Quick start
 
 ### 1. Authenticate
 
@@ -57,13 +54,13 @@ gsheet auth login
 gsheet auth login --service-account /path/to/key.json
 ```
 
-### 2. Set Up a Profile
+### 2. Set up a profile
 
 ```bash
 gsheet config profile add mysheet --spreadsheet "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
 ```
 
-### 3. Start Using
+### 3. Use it
 
 ```bash
 # List sheets
@@ -76,9 +73,9 @@ gsheet -p mysheet range get "Sheet1!A1:D10"
 gsheet -p mysheet cell set "A1" "Hello, World!"
 ```
 
-## Usage Examples
+## Usage
 
-### Working with Data
+### Working with data
 
 ```bash
 # Get cell value
@@ -94,7 +91,7 @@ gsheet -s SPREADSHEET_ID cell append "Sheet1" "John" "Doe" "john@example.com"
 gsheet -s SPREADSHEET_ID range find "A1:Z100" --pattern "error|warning"
 ```
 
-### Sheet Management
+### Sheet management
 
 ```bash
 # Create a new sheet
@@ -133,16 +130,16 @@ gsheet -s SPREADSHEET_ID format number "B2:B100" --pattern "#,##0.00"
 
 ```bash
 # Create a column chart
-gsheet -s SPREADSHEET_ID chart create --type column --data "A1:B10" --title "Sales"
+gsheet -s SPREADSHEET_ID chart create --chart-type column --data "A1:B10" --title "Sales"
 
 # Create a pie chart
-gsheet -s SPREADSHEET_ID chart create --type pie --data "A1:B5" --title "Distribution"
+gsheet -s SPREADSHEET_ID chart create --chart-type pie --data "A1:B5" --title "Distribution"
 
 # Create a bubble chart
 gsheet -s SPREADSHEET_ID chart bubble --x-data "A1:A10" --y-data "B1:B10" --sizes "C1:C10"
 ```
 
-### Pivot Tables
+### Pivot tables
 
 ```bash
 # Create pivot table
@@ -168,7 +165,7 @@ gsheet script version create SCRIPT_ID --description "Initial release"
 gsheet script deploy create SCRIPT_ID --version 1
 ```
 
-## Configuration
+### Configuration
 
 Configuration is stored in `~/.config/gsheet-cli/config.toml`:
 
@@ -191,7 +188,7 @@ id = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
 description = "My main spreadsheet"
 ```
 
-### Global Flags
+### Global flags
 
 | Flag | Description |
 |------|-------------|
@@ -203,7 +200,7 @@ description = "My main spreadsheet"
 | `-q, --quiet` | Suppress output |
 | `-v, -vv, -vvv` | Increase verbosity |
 
-## MCP Server
+### MCP server
 
 Start the MCP server for AI assistant integration:
 
@@ -215,7 +212,7 @@ gsheet mcp
 gsheet mcp --transport http --port 8080
 ```
 
-### Available MCP Tools
+MCP tools:
 
 | Tool | Description |
 |------|-------------|
@@ -226,9 +223,7 @@ gsheet mcp --transport http --port 8080
 | `format_range` | Apply formatting |
 | `run_macro` | Execute Apps Script function |
 
-### Claude Desktop Integration
-
-Add to `~/.config/claude/claude_desktop_config.json`:
+Claude Desktop config:
 
 ```json
 {
@@ -241,7 +236,7 @@ Add to `~/.config/claude/claude_desktop_config.json`:
 }
 ```
 
-## Command Reference
+### Command reference
 
 | Command | Description |
 |---------|-------------|
@@ -260,7 +255,7 @@ Add to `~/.config/claude/claude_desktop_config.json`:
 
 Run `gsheet <command> --help` for detailed usage.
 
-## Shell Completions
+### Shell completions
 
 ```bash
 # Bash
@@ -276,59 +271,10 @@ gsheet completions fish > ~/.config/fish/completions/gsheet.fish
 gsheet completions powershell > $PROFILE.CurrentUserAllHosts
 ```
 
-## Development
+## Documentation
 
-### Prerequisites
-
-- Rust 1.70+
-- Google Cloud project with Sheets API enabled
-- OAuth 2.0 credentials or service account key
-
-### Building
-
-```bash
-cargo build
-cargo test
-cargo clippy
-```
-
-### Running Tests
-
-```bash
-# Unit tests
-cargo test
-
-# With logging
-RUST_LOG=debug cargo test
-```
-
-### Project Structure
-
-```
-src/
-├── api/          # Google Sheets API client
-├── auth/         # OAuth and service account auth
-├── cache/        # DuckDB caching layer
-├── cli/          # Command-line interface
-├── config/       # Configuration management
-├── mcp/          # MCP server implementation
-├── error.rs      # Error types
-├── lib.rs        # Library entry point
-└── main.rs       # CLI entry point
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing`)
-5. Open a Pull Request
+Full documentation (getting started, authentication, every command, caching, MCP, scripting) is in [`documentation/docs/`](documentation/docs/). Preview it locally with `mkdocs serve` from the `documentation/` directory.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
-
----
-
-Made with Rust by [Dipankar](https://github.com/dipankar)
+MIT. See [LICENSE](LICENSE).
