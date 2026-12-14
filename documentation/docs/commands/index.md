@@ -12,7 +12,7 @@ These flags are available on all commands:
 | `--profile <NAME>` | `-p` | Use a named profile |
 | `--output <FORMAT>` | `-o` | Output format: `table`, `json`, `csv` |
 | `--config <PATH>` | `-c` | Custom config file path |
-| `--no-cache` | | Bypass cache for this operation |
+| `--no-cache` | | Accepted for compatibility; reads are always live |
 | `--quiet` | `-q` | Suppress non-essential output |
 | `--verbose` | `-v` | Increase verbosity (`-vv`, `-vvv`) |
 
