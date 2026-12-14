@@ -55,17 +55,28 @@ impl CacheDb {
 
     /// Execute a query that doesn't return results
     pub fn execute(&self, sql: &str, params: &[&dyn duckdb::ToSql]) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
         let rows = conn.execute(sql, params)?;
         Ok(rows)
     }
 
     /// Execute a query and return results
-    pub fn query<T, F>(&self, sql: &str, params: &[&dyn duckdb::ToSql], mut mapper: F) -> Result<Vec<T>>
+    pub fn query<T, F>(
+        &self,
+        sql: &str,
+        params: &[&dyn duckdb::ToSql],
+        mut mapper: F,
+    ) -> Result<Vec<T>>
     where
         F: FnMut(&duckdb::Row<'_>) -> Result<T>,
     {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt.query_map(params, |row| {
             mapper(row).map_err(|e| duckdb::Error::InvalidParameterName(e.to_string()))
@@ -99,7 +110,10 @@ impl CacheDb {
 
     /// Get database statistics
     pub fn get_stats(&self) -> Result<CacheStats> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let spreadsheet_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM spreadsheets", [], |row| row.get(0))
@@ -114,7 +128,11 @@ impl CacheDb {
             .unwrap_or(0);
 
         let dirty_cell_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM cells WHERE is_dirty = true", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM cells WHERE is_dirty = true",
+                [],
+                |row| row.get(0),
+            )
             .unwrap_or(0);
 
         Ok(CacheStats {
@@ -188,7 +206,8 @@ mod tests {
         db.execute(
             "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
             &[&"test_id" as &dyn duckdb::ToSql, &"Test Spreadsheet"],
-        ).unwrap();
+        )
+        .unwrap();
 
         let stats = db.get_stats().unwrap();
         assert_eq!(stats.spreadsheet_count, 1);
@@ -202,7 +221,8 @@ mod tests {
         db.execute(
             "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
             &[&"test_id" as &dyn duckdb::ToSql, &"Test Spreadsheet"],
-        ).unwrap();
+        )
+        .unwrap();
 
         // Verify it was inserted
         let stats = db.get_stats().unwrap();
@@ -249,7 +269,8 @@ mod tests {
         db.execute(
             "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
             &[&"txn_test" as &dyn duckdb::ToSql, &"Transaction Test"],
-        ).unwrap();
+        )
+        .unwrap();
 
         // Commit
         db.commit().unwrap();
@@ -267,18 +288,20 @@ mod tests {
         db.execute(
             "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
             &[&"id1" as &dyn duckdb::ToSql, &"Sheet 1"],
-        ).unwrap();
+        )
+        .unwrap();
         db.execute(
             "INSERT INTO spreadsheets (id, title) VALUES (?, ?)",
             &[&"id2" as &dyn duckdb::ToSql, &"Sheet 2"],
-        ).unwrap();
+        )
+        .unwrap();
 
         // Query with mapper
-        let results: Vec<String> = db.query(
-            "SELECT id FROM spreadsheets ORDER BY id",
-            &[],
-            |row| Ok(row.get::<_, String>(0)?),
-        ).unwrap();
+        let results: Vec<String> = db
+            .query("SELECT id FROM spreadsheets ORDER BY id", &[], |row| {
+                Ok(row.get::<_, String>(0)?)
+            })
+            .unwrap();
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0], "id1");

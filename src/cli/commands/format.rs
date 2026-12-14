@@ -1,8 +1,8 @@
 //! Formatting commands
 
 use crate::api::formatting::{
-    BorderConfig, BorderStyle, BorderStyleType, CellFormatOptions, HorizontalAlignment,
-    MergeType, VerticalAlignment, WrapStrategy,
+    BorderConfig, BorderStyle, BorderStyleType, CellFormatOptions, HorizontalAlignment, MergeType,
+    VerticalAlignment, WrapStrategy,
 };
 use crate::api::types::Color;
 use crate::cli::args::{Cli, FormatArgs, FormatCommands};
@@ -26,7 +26,11 @@ pub async fn execute(args: FormatArgs, cli: &Cli) -> Result<()> {
         FormatCommands::Italic { range, off } => {
             italic(&client, &spreadsheet_id, &range, !off).await?;
         }
-        FormatCommands::Font { range, family, size } => {
+        FormatCommands::Font {
+            range,
+            family,
+            size,
+        } => {
             font(&client, &spreadsheet_id, &range, family, size).await?;
         }
         FormatCommands::Align {
@@ -96,7 +100,9 @@ async fn color(
     let fg_color = fg.as_ref().map(|c| parse_color(c)).transpose()?;
 
     if bg_color.is_none() && fg_color.is_none() {
-        return Err(Error::Other("At least one of --bg or --fg must be specified".into()));
+        return Err(Error::Other(
+            "At least one of --bg or --fg must be specified".into(),
+        ));
     }
 
     client
@@ -189,8 +195,14 @@ async fn align(
     horizontal: Option<String>,
     vertical: Option<String>,
 ) -> Result<()> {
-    let h_align = horizontal.as_ref().map(|h| parse_h_alignment(h)).transpose()?;
-    let v_align = vertical.as_ref().map(|v| parse_v_alignment(v)).transpose()?;
+    let h_align = horizontal
+        .as_ref()
+        .map(|h| parse_h_alignment(h))
+        .transpose()?;
+    let v_align = vertical
+        .as_ref()
+        .map(|v| parse_v_alignment(v))
+        .transpose()?;
 
     if h_align.is_none() && v_align.is_none() {
         return Err(Error::Other(
@@ -220,7 +232,9 @@ async fn number_format(
     range: &str,
     pattern: &str,
 ) -> Result<()> {
-    client.set_number_format(spreadsheet_id, range, pattern).await?;
+    client
+        .set_number_format(spreadsheet_id, range, pattern)
+        .await?;
     print_success(&format!("Applied number format '{}' to {}", pattern, range));
     Ok(())
 }
@@ -259,7 +273,9 @@ async fn underline(
     range: &str,
     underline: bool,
 ) -> Result<()> {
-    client.set_underline(spreadsheet_id, range, underline).await?;
+    client
+        .set_underline(spreadsheet_id, range, underline)
+        .await?;
     print_success(&format!(
         "{} underline on {}",
         if underline { "Applied" } else { "Removed" },
@@ -292,8 +308,13 @@ async fn wrap(
     strategy: &str,
 ) -> Result<()> {
     let wrap_strategy = parse_wrap_strategy(strategy)?;
-    client.set_wrap(spreadsheet_id, range, wrap_strategy).await?;
-    print_success(&format!("Applied wrap strategy '{}' to {}", strategy, range));
+    client
+        .set_wrap(spreadsheet_id, range, wrap_strategy)
+        .await?;
+    print_success(&format!(
+        "Applied wrap strategy '{}' to {}",
+        strategy, range
+    ));
     Ok(())
 }
 
@@ -336,9 +357,21 @@ async fn border(
         BorderConfig::outer(border_style)
     } else if top || bottom || left || right {
         BorderConfig {
-            top: if top { Some(border_style.clone()) } else { None },
-            bottom: if bottom { Some(border_style.clone()) } else { None },
-            left: if left { Some(border_style.clone()) } else { None },
+            top: if top {
+                Some(border_style.clone())
+            } else {
+                None
+            },
+            bottom: if bottom {
+                Some(border_style.clone())
+            } else {
+                None
+            },
+            left: if left {
+                Some(border_style.clone())
+            } else {
+                None
+            },
             right: if right { Some(border_style) } else { None },
             inner_horizontal: None,
             inner_vertical: None,
@@ -348,7 +381,9 @@ async fn border(
         BorderConfig::all(border_style)
     };
 
-    client.set_borders(spreadsheet_id, range, border_config).await?;
+    client
+        .set_borders(spreadsheet_id, range, border_config)
+        .await?;
     print_success(&format!("Applied borders to {}", range));
     Ok(())
 }

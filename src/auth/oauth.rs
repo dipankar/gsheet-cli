@@ -1,11 +1,11 @@
 //! OAuth 2.0 authentication for interactive use
 
 use crate::error::{AuthError, Result};
+use hyper_rustls::HttpsConnector;
+use hyper_util::client::legacy::connect::HttpConnector;
 use std::path::Path;
 use yup_oauth2::authenticator::Authenticator;
 use yup_oauth2::{InstalledFlowAuthenticator, InstalledFlowReturnMethod};
-use hyper_rustls::HttpsConnector;
-use hyper_util::client::legacy::connect::HttpConnector;
 
 /// Create an OAuth 2.0 authenticator using installed application flow
 pub async fn create_oauth_authenticator(
@@ -15,10 +15,12 @@ pub async fn create_oauth_authenticator(
     // Read the client secret file
     let secret = yup_oauth2::read_application_secret(client_secret_path)
         .await
-        .map_err(|e| AuthError::InvalidOAuthConfig(format!(
-            "Failed to read client secret from {:?}: {}",
-            client_secret_path, e
-        )))?;
+        .map_err(|e| {
+            AuthError::InvalidOAuthConfig(format!(
+                "Failed to read client secret from {:?}: {}",
+                client_secret_path, e
+            ))
+        })?;
 
     // Ensure token cache directory exists
     if let Some(parent) = token_cache_path.parent() {

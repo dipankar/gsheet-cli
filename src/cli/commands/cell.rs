@@ -44,17 +44,13 @@ async fn get(
                 serde_json::to_string_pretty(&value.unwrap_or(serde_json::Value::Null))?
             );
         }
-        _ => {
-            match value {
-                Some(v) => {
-                    match v {
-                        serde_json::Value::String(s) => println!("{}", s),
-                        other => println!("{}", other),
-                    }
-                }
-                None => println!("(empty)"),
-            }
-        }
+        _ => match value {
+            Some(v) => match v {
+                serde_json::Value::String(s) => println!("{}", s),
+                other => println!("{}", other),
+            },
+            None => println!("(empty)"),
+        },
     }
 
     Ok(())
@@ -67,18 +63,15 @@ async fn set(
     value: &str,
 ) -> Result<()> {
     // Try to parse as JSON, otherwise use as string
-    let json_value = serde_json::from_str(value).unwrap_or(serde_json::Value::String(value.to_string()));
+    let json_value =
+        serde_json::from_str(value).unwrap_or(serde_json::Value::String(value.to_string()));
 
     client.set_cell(spreadsheet_id, cell, json_value).await?;
     print_success(&format!("Set {} = {}", cell, value));
     Ok(())
 }
 
-async fn clear(
-    client: &crate::api::SheetsClient,
-    spreadsheet_id: &str,
-    cell: &str,
-) -> Result<()> {
+async fn clear(client: &crate::api::SheetsClient, spreadsheet_id: &str, cell: &str) -> Result<()> {
     client.clear_values(spreadsheet_id, cell).await?;
     print_success(&format!("Cleared {}", cell));
     Ok(())
@@ -92,9 +85,7 @@ async fn append(
 ) -> Result<()> {
     let row: Vec<serde_json::Value> = values
         .into_iter()
-        .map(|v| {
-            serde_json::from_str(&v).unwrap_or(serde_json::Value::String(v))
-        })
+        .map(|v| serde_json::from_str(&v).unwrap_or(serde_json::Value::String(v)))
         .collect();
 
     let result = client

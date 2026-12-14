@@ -40,7 +40,10 @@ impl HttpMcpServer {
         let listener = TcpListener::bind(&addr).await?;
 
         info!(port = self.port, "MCP HTTP server listening");
-        eprintln!("gsheet-cli MCP server ready at http://127.0.0.1:{}", self.port);
+        eprintln!(
+            "gsheet-cli MCP server ready at http://127.0.0.1:{}",
+            self.port
+        );
 
         loop {
             let (stream, remote_addr) = listener.accept().await?;
@@ -53,10 +56,7 @@ impl HttpMcpServer {
                     async move { handle_request(req, tools).await }
                 });
 
-                if let Err(err) = http1::Builder::new()
-                    .serve_connection(io, service)
-                    .await
-                {
+                if let Err(err) = http1::Builder::new().serve_connection(io, service).await {
                     error!(?remote_addr, "Error serving connection: {:?}", err);
                 }
             });
@@ -70,19 +70,13 @@ async fn handle_request(
     tools: Arc<GSheetTools>,
 ) -> std::result::Result<Response<Full<Bytes>>, Infallible> {
     let response = match (req.method(), req.uri().path()) {
-        (&Method::POST, "/" | "/jsonrpc") => {
-            handle_jsonrpc_request(req, tools).await
-        }
-        (&Method::GET, "/health") => {
-            Response::builder()
-                .status(StatusCode::OK)
-                .header("Content-Type", "application/json")
-                .body(Full::new(Bytes::from(r#"{"status":"ok"}"#)))
-                .unwrap()
-        }
-        (&Method::GET, "/sse") => {
-            handle_sse_request(tools).await
-        }
+        (&Method::POST, "/" | "/jsonrpc") => handle_jsonrpc_request(req, tools).await,
+        (&Method::GET, "/health") => Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "application/json")
+            .body(Full::new(Bytes::from(r#"{"status":"ok"}"#)))
+            .unwrap(),
+        (&Method::GET, "/sse") => handle_sse_request(tools).await,
         (&Method::OPTIONS, _) => {
             // CORS preflight
             Response::builder()
@@ -93,12 +87,10 @@ async fn handle_request(
                 .body(Full::new(Bytes::new()))
                 .unwrap()
         }
-        _ => {
-            Response::builder()
-                .status(StatusCode::NOT_FOUND)
-                .body(Full::new(Bytes::from("Not Found")))
-                .unwrap()
-        }
+        _ => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Full::new(Bytes::from("Not Found")))
+            .unwrap(),
     };
 
     Ok(response)
@@ -113,7 +105,10 @@ async fn handle_jsonrpc_request(
     let body_bytes = match req.collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(e) => {
-            return error_response(StatusCode::BAD_REQUEST, &format!("Failed to read body: {}", e));
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("Failed to read body: {}", e),
+            );
         }
     };
 
@@ -168,7 +163,10 @@ fn error_response(status: StatusCode, message: &str) -> Response<Full<Bytes>> {
     Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
-        .body(Full::new(Bytes::from(format!(r#"{{"error":"{}"}}"#, message))))
+        .body(Full::new(Bytes::from(format!(
+            r#"{{"error":"{}"}}"#,
+            message
+        ))))
         .unwrap()
 }
 

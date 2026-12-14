@@ -220,19 +220,14 @@ impl SheetInfo {
             id: props.sheet_id.unwrap_or(0),
             title: props.title.clone().unwrap_or_default(),
             index: props.index.unwrap_or(0),
-            sheet_type: props.sheet_type.clone().unwrap_or_else(|| "GRID".to_string()),
-            row_count: grid_props
-                .and_then(|g| g.row_count)
-                .unwrap_or(1000),
-            column_count: grid_props
-                .and_then(|g| g.column_count)
-                .unwrap_or(26),
-            frozen_row_count: grid_props
-                .and_then(|g| g.frozen_row_count)
-                .unwrap_or(0),
-            frozen_column_count: grid_props
-                .and_then(|g| g.frozen_column_count)
-                .unwrap_or(0),
+            sheet_type: props
+                .sheet_type
+                .clone()
+                .unwrap_or_else(|| "GRID".to_string()),
+            row_count: grid_props.and_then(|g| g.row_count).unwrap_or(1000),
+            column_count: grid_props.and_then(|g| g.column_count).unwrap_or(26),
+            frozen_row_count: grid_props.and_then(|g| g.frozen_row_count).unwrap_or(0),
+            frozen_column_count: grid_props.and_then(|g| g.frozen_column_count).unwrap_or(0),
         }
     }
 }
@@ -309,7 +304,7 @@ mod tests {
         assert!(CellRef::parse("").is_none());
         assert!(CellRef::parse("1A").is_none()); // number before letter
         assert!(CellRef::parse("A0").is_none()); // row 0 invalid
-        assert!(CellRef::parse("A").is_none());  // missing row
+        assert!(CellRef::parse("A").is_none()); // missing row
         assert!(CellRef::parse("123").is_none()); // no column
     }
 

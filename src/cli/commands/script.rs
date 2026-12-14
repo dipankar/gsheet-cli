@@ -20,7 +20,15 @@ pub async fn execute(args: ScriptArgs, cli: &Cli) -> Result<()> {
             args: fn_args,
             dev_mode,
         } => {
-            run_function(&script_client, &script_id, &function, fn_args, dev_mode, cli.output).await?;
+            run_function(
+                &script_client,
+                &script_id,
+                &function,
+                fn_args,
+                dev_mode,
+                cli.output,
+            )
+            .await?;
         }
         ScriptCommands::Create { title, parent_id } => {
             create_project(&script_client, &title, parent_id.as_deref(), cli.output).await?;
@@ -71,7 +79,9 @@ async fn run_function(
         println!("Executing function: {} (dev_mode: {})", function, dev_mode);
     }
 
-    let result = client.run_function(script_id, function, params, dev_mode).await?;
+    let result = client
+        .run_function(script_id, function, params, dev_mode)
+        .await?;
 
     match output {
         OutputFormat::Json => {
@@ -119,11 +129,7 @@ async fn create_project(
     Ok(())
 }
 
-async fn get_project(
-    client: &ScriptClient,
-    script_id: &str,
-    output: OutputFormat,
-) -> Result<()> {
+async fn get_project(client: &ScriptClient, script_id: &str, output: OutputFormat) -> Result<()> {
     let project = client.get_project(script_id).await?;
 
     match output {
@@ -275,7 +281,9 @@ async fn handle_version_command(
             script_id,
             description,
         } => {
-            let version = client.create_version(&script_id, description.as_deref()).await?;
+            let version = client
+                .create_version(&script_id, description.as_deref())
+                .await?;
 
             match output {
                 OutputFormat::Json => {
@@ -321,10 +329,7 @@ async fn handle_version_command(
                 }
             }
         }
-        VersionCommands::Get {
-            script_id,
-            version,
-        } => {
+        VersionCommands::Get { script_id, version } => {
             let ver = client.get_version(&script_id, version).await?;
 
             match output {
@@ -369,7 +374,10 @@ async fn handle_deploy_command(
                 _ => {
                     println!("Created deployment:");
                     println!("  Deployment ID: {}", deployment.deployment_id);
-                    println!("  Version:       {}", deployment.version_number.unwrap_or(0));
+                    println!(
+                        "  Version:       {}",
+                        deployment.version_number.unwrap_or(0)
+                    );
                     if let Some(desc) = &deployment.description {
                         println!("  Description:   {}", desc);
                     }
@@ -405,7 +413,9 @@ async fn handle_deploy_command(
                         println!(
                             "{:<40} {:<10} {:<30} {}",
                             d.deployment_id,
-                            d.version_number.map(|v| v.to_string()).unwrap_or("-".to_string()),
+                            d.version_number
+                                .map(|v| v.to_string())
+                                .unwrap_or("-".to_string()),
                             d.description.as_deref().unwrap_or("-"),
                             d.update_time.as_deref().unwrap_or("-")
                         );
@@ -428,7 +438,10 @@ async fn handle_deploy_command(
                 _ => {
                     println!("Deployment:");
                     println!("  Deployment ID: {}", deployment.deployment_id);
-                    println!("  Version:       {}", deployment.version_number.unwrap_or(0));
+                    println!(
+                        "  Version:       {}",
+                        deployment.version_number.unwrap_or(0)
+                    );
                     if let Some(desc) = &deployment.description {
                         println!("  Description:   {}", desc);
                     }
@@ -464,7 +477,10 @@ async fn handle_deploy_command(
                 _ => {
                     println!("Updated deployment:");
                     println!("  Deployment ID: {}", deployment.deployment_id);
-                    println!("  Version:       {}", deployment.version_number.unwrap_or(0));
+                    println!(
+                        "  Version:       {}",
+                        deployment.version_number.unwrap_or(0)
+                    );
                     if let Some(desc) = &deployment.description {
                         println!("  Description:   {}", desc);
                     }
@@ -480,7 +496,10 @@ async fn handle_deploy_command(
 
             match output {
                 OutputFormat::Json => {
-                    println!(r#"{{"status": "deleted", "deployment_id": "{}"}}"#, deployment_id);
+                    println!(
+                        r#"{{"status": "deleted", "deployment_id": "{}"}}"#,
+                        deployment_id
+                    );
                 }
                 _ => {
                     print_success(&format!("Deleted deployment: {}", deployment_id));
@@ -492,11 +511,7 @@ async fn handle_deploy_command(
     Ok(())
 }
 
-async fn get_metrics(
-    client: &ScriptClient,
-    script_id: &str,
-    output: OutputFormat,
-) -> Result<()> {
+async fn get_metrics(client: &ScriptClient, script_id: &str, output: OutputFormat) -> Result<()> {
     let metrics = client.get_metrics(script_id).await?;
 
     match output {

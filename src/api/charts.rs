@@ -9,8 +9,8 @@ use google_sheets4::api::{
     AddChartRequest, BasicChartDomain, BasicChartSeries, BasicChartSpec, BubbleChartSpec,
     CandlestickChartSpec, CandlestickData, CandlestickDomain, CandlestickSeries, ChartData,
     ChartSourceRange, ChartSpec, DeleteEmbeddedObjectRequest, EmbeddedChart,
-    EmbeddedObjectPosition, GridRange, HistogramChartSpec, OrgChartSpec, OverlayPosition,
-    Request, ScorecardChartSpec, TreemapChartSpec, UpdateChartSpecRequest,
+    EmbeddedObjectPosition, GridRange, HistogramChartSpec, OrgChartSpec, OverlayPosition, Request,
+    ScorecardChartSpec, TreemapChartSpec, UpdateChartSpecRequest,
     UpdateEmbeddedObjectPositionRequest, WaterfallChartSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,11 @@ impl SheetsClient {
 
                 if let Some(embedded_charts) = sheet.charts {
                     for chart in embedded_charts {
-                        charts.push(ChartInfo::from_embedded_chart(&chart, sheet_id, &sheet_name));
+                        charts.push(ChartInfo::from_embedded_chart(
+                            &chart,
+                            sheet_id,
+                            &sheet_name,
+                        ));
                     }
                 }
             }
@@ -60,15 +64,18 @@ impl SheetsClient {
         title: Option<&str>,
         position: Option<ChartPosition>,
     ) -> Result<i32> {
-        let parsed_range = Range::parse(data_range)
-            .ok_or_else(|| Error::InvalidRange(data_range.to_string()))?;
+        let parsed_range =
+            Range::parse(data_range).ok_or_else(|| Error::InvalidRange(data_range.to_string()))?;
 
         let grid_range = GridRange {
             sheet_id: Some(sheet_id),
             start_row_index: Some(parsed_range.start.row_index() as i32),
             end_row_index: parsed_range.end.as_ref().map(|e| e.row_index() as i32 + 1),
             start_column_index: Some(parsed_range.start.column_index() as i32),
-            end_column_index: parsed_range.end.as_ref().map(|e| e.column_index() as i32 + 1),
+            end_column_index: parsed_range
+                .end
+                .as_ref()
+                .map(|e| e.column_index() as i32 + 1),
         };
 
         let chart_spec = ChartSpec {
@@ -658,13 +665,14 @@ impl SheetsClient {
         let mut updated_spec = current_spec;
         updated_spec.title = Some(title.to_string());
 
-        self.update_chart(spreadsheet_id, chart_id, updated_spec).await
+        self.update_chart(spreadsheet_id, chart_id, updated_spec)
+            .await
     }
 
     /// Helper to parse a range string into GridRange
     fn parse_to_grid_range(&self, range_str: &str, sheet_id: i32) -> Result<GridRange> {
-        let parsed = Range::parse(range_str)
-            .ok_or_else(|| Error::InvalidRange(range_str.to_string()))?;
+        let parsed =
+            Range::parse(range_str).ok_or_else(|| Error::InvalidRange(range_str.to_string()))?;
 
         Ok(GridRange {
             sheet_id: Some(sheet_id),
@@ -822,33 +830,30 @@ pub struct ChartInfo {
 
 impl ChartInfo {
     fn from_embedded_chart(chart: &EmbeddedChart, sheet_id: i32, sheet_name: &str) -> Self {
-        let chart_type = chart
-            .spec
-            .as_ref()
-            .and_then(|s| {
-                // Check different chart types
-                if s.basic_chart.is_some() {
-                    s.basic_chart.as_ref().and_then(|b| b.chart_type.clone())
-                } else if s.bubble_chart.is_some() {
-                    Some("BUBBLE".to_string())
-                } else if s.candlestick_chart.is_some() {
-                    Some("CANDLESTICK".to_string())
-                } else if s.histogram_chart.is_some() {
-                    Some("HISTOGRAM".to_string())
-                } else if s.treemap_chart.is_some() {
-                    Some("TREEMAP".to_string())
-                } else if s.scorecard_chart.is_some() {
-                    Some("SCORECARD".to_string())
-                } else if s.waterfall_chart.is_some() {
-                    Some("WATERFALL".to_string())
-                } else if s.org_chart.is_some() {
-                    Some("ORG".to_string())
-                } else if s.pie_chart.is_some() {
-                    Some("PIE".to_string())
-                } else {
-                    None
-                }
-            });
+        let chart_type = chart.spec.as_ref().and_then(|s| {
+            // Check different chart types
+            if s.basic_chart.is_some() {
+                s.basic_chart.as_ref().and_then(|b| b.chart_type.clone())
+            } else if s.bubble_chart.is_some() {
+                Some("BUBBLE".to_string())
+            } else if s.candlestick_chart.is_some() {
+                Some("CANDLESTICK".to_string())
+            } else if s.histogram_chart.is_some() {
+                Some("HISTOGRAM".to_string())
+            } else if s.treemap_chart.is_some() {
+                Some("TREEMAP".to_string())
+            } else if s.scorecard_chart.is_some() {
+                Some("SCORECARD".to_string())
+            } else if s.waterfall_chart.is_some() {
+                Some("WATERFALL".to_string())
+            } else if s.org_chart.is_some() {
+                Some("ORG".to_string())
+            } else if s.pie_chart.is_some() {
+                Some("PIE".to_string())
+            } else {
+                None
+            }
+        });
 
         Self {
             chart_id: chart.chart_id.unwrap_or(0),
@@ -903,7 +908,10 @@ impl ChartConfig {
             start_row_index: Some(parsed_range.start.row_index() as i32),
             end_row_index: parsed_range.end.as_ref().map(|e| e.row_index() as i32 + 1),
             start_column_index: Some(parsed_range.start.column_index() as i32),
-            end_column_index: parsed_range.end.as_ref().map(|e| e.column_index() as i32 + 1),
+            end_column_index: parsed_range
+                .end
+                .as_ref()
+                .map(|e| e.column_index() as i32 + 1),
         };
 
         let basic_spec = BasicChartSpec {
@@ -921,7 +929,7 @@ impl ChartConfig {
                 self.series
                     .iter()
                     .map(|s| s.to_basic_chart_series(sheet_id))
-                    .collect::<Result<Vec<_>>>()?
+                    .collect::<Result<Vec<_>>>()?,
             ),
             legend_position: self.legend_position.as_ref().map(|l| l.to_string()),
             stacked_type: if self.stacked {
@@ -1015,7 +1023,11 @@ impl SeriesConfig {
                 }),
                 ..Default::default()
             }),
-            color: self.color.as_ref().map(|c| parse_hex_color(c)).transpose()?,
+            color: self
+                .color
+                .as_ref()
+                .map(|c| parse_hex_color(c))
+                .transpose()?,
             ..Default::default()
         })
     }
@@ -1028,12 +1040,9 @@ fn parse_hex_color(hex: &str) -> Result<google_sheets4::api::Color> {
         return Err(Error::InvalidColor(hex.to_string()));
     }
 
-    let r = u8::from_str_radix(&hex[0..2], 16)
-        .map_err(|_| Error::InvalidColor(hex.to_string()))?;
-    let g = u8::from_str_radix(&hex[2..4], 16)
-        .map_err(|_| Error::InvalidColor(hex.to_string()))?;
-    let b = u8::from_str_radix(&hex[4..6], 16)
-        .map_err(|_| Error::InvalidColor(hex.to_string()))?;
+    let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| Error::InvalidColor(hex.to_string()))?;
+    let g = u8::from_str_radix(&hex[2..4], 16).map_err(|_| Error::InvalidColor(hex.to_string()))?;
+    let b = u8::from_str_radix(&hex[4..6], 16).map_err(|_| Error::InvalidColor(hex.to_string()))?;
 
     Ok(google_sheets4::api::Color {
         red: Some(r as f32 / 255.0),

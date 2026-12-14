@@ -7,9 +7,9 @@ pub mod chart;
 pub mod completions;
 pub mod config;
 pub mod format;
-pub mod script;
 pub mod pivot;
 pub mod range;
+pub mod script;
 pub mod sheet;
 
 use crate::api::SheetsClient;

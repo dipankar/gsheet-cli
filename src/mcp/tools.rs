@@ -140,7 +140,9 @@ impl GSheetTools {
     /// Read values from a range
     pub async fn read_range(&self, input: ReadRangeInput) -> Result<ReadRangeOutput> {
         let client = self.get_client().await?;
-        let values = client.get_values(&input.spreadsheet_id, &input.range).await?;
+        let values = client
+            .get_values(&input.spreadsheet_id, &input.range)
+            .await?;
 
         Ok(ReadRangeOutput {
             values: values.values.unwrap_or_default(),

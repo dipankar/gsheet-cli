@@ -127,7 +127,8 @@ pub fn parse_csv_to_values(csv_data: &str) -> Result<Vec<Vec<serde_json::Value>>
                 // Try to parse as number, otherwise keep as string
                 if let Ok(n) = s.parse::<f64>() {
                     serde_json::Value::Number(
-                        serde_json::Number::from_f64(n).unwrap_or_else(|| serde_json::Number::from(0)),
+                        serde_json::Number::from_f64(n)
+                            .unwrap_or_else(|| serde_json::Number::from(0)),
                     )
                 } else if let Ok(b) = s.parse::<bool>() {
                     serde_json::Value::Bool(b)

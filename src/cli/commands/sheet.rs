@@ -141,7 +141,10 @@ async fn create(
     index: Option<i32>,
 ) -> Result<()> {
     let sheet = client.create_sheet(spreadsheet_id, name, index).await?;
-    print_success(&format!("Created sheet '{}' with ID {}", sheet.title, sheet.id));
+    print_success(&format!(
+        "Created sheet '{}' with ID {}",
+        sheet.title, sheet.id
+    ));
     Ok(())
 }
 
@@ -193,9 +196,10 @@ async fn info(
         Some(n) => client.get_sheet_by_name(spreadsheet_id, n).await?,
         None => {
             let sheets = client.list_sheets(spreadsheet_id).await?;
-            sheets.into_iter().next().ok_or_else(|| {
-                crate::error::Error::Other("No sheets found".into())
-            })?
+            sheets
+                .into_iter()
+                .next()
+                .ok_or_else(|| crate::error::Error::Other("No sheets found".into()))?
         }
     };
 
@@ -279,7 +283,10 @@ async fn unfreeze(
     client
         .freeze_cells(spreadsheet_id, sheet.id, Some(0), Some(0))
         .await?;
-    print_success(&format!("Unfroze all rows and columns in sheet '{}'", sheet_name));
+    print_success(&format!(
+        "Unfroze all rows and columns in sheet '{}'",
+        sheet_name
+    ));
     Ok(())
 }
 
@@ -484,8 +491,8 @@ async fn tab_color(
     color: &str,
 ) -> Result<()> {
     let sheet = client.get_sheet_by_name(spreadsheet_id, sheet_name).await?;
-    let parsed_color = Color::from_hex(color)
-        .ok_or_else(|| Error::InvalidColor(color.to_string()))?;
+    let parsed_color =
+        Color::from_hex(color).ok_or_else(|| Error::InvalidColor(color.to_string()))?;
 
     client
         .set_tab_color(spreadsheet_id, sheet.id, parsed_color)

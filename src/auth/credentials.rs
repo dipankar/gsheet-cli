@@ -73,10 +73,7 @@ pub fn check_credentials_sync(config: &AuthConfig) -> CredentialStatus {
     match config.method {
         AuthMethod::OAuth => {
             let token_path = config.token_path().ok();
-            let is_authenticated = token_path
-                .as_ref()
-                .map(|p| p.exists())
-                .unwrap_or(false);
+            let is_authenticated = token_path.as_ref().map(|p| p.exists()).unwrap_or(false);
 
             CredentialStatus {
                 method: Some(AuthMethod::OAuth),
@@ -88,12 +85,10 @@ pub fn check_credentials_sync(config: &AuthConfig) -> CredentialStatus {
         }
         AuthMethod::ServiceAccount => {
             let (is_authenticated, email) = match &config.service_account_key_path {
-                Some(path) if path.exists() => {
-                    match super::validate_service_account_key(path) {
-                        Ok(info) => (true, Some(info.client_email)),
-                        Err(_) => (false, None),
-                    }
-                }
+                Some(path) if path.exists() => match super::validate_service_account_key(path) {
+                    Ok(info) => (true, Some(info.client_email)),
+                    Err(_) => (false, None),
+                },
                 _ => (false, None),
             };
 
@@ -112,17 +107,15 @@ pub fn check_credentials_sync(config: &AuthConfig) -> CredentialStatus {
 #[allow(dead_code)]
 pub fn is_auth_configured(config: &AuthConfig) -> bool {
     match config.method {
-        AuthMethod::OAuth => {
-            config.oauth_client_secret_path
-                .as_ref()
-                .map(|p| p.exists())
-                .unwrap_or(false)
-        }
-        AuthMethod::ServiceAccount => {
-            config.service_account_key_path
-                .as_ref()
-                .map(|p| p.exists())
-                .unwrap_or(false)
-        }
+        AuthMethod::OAuth => config
+            .oauth_client_secret_path
+            .as_ref()
+            .map(|p| p.exists())
+            .unwrap_or(false),
+        AuthMethod::ServiceAccount => config
+            .service_account_key_path
+            .as_ref()
+            .map(|p| p.exists())
+            .unwrap_or(false),
     }
 }

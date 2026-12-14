@@ -2,9 +2,9 @@
 
 use crate::error::{Error, Result};
 use google_sheets4::api::{
-    AddProtectedRangeRequest, AddSheetRequest,
-    DeleteSheetRequest, DuplicateSheetRequest, GridProperties, GridRange, ProtectedRange,
-    Request, SheetProperties, UpdateCellsRequest, UpdateSheetPropertiesRequest,
+    AddProtectedRangeRequest, AddSheetRequest, DeleteSheetRequest, DuplicateSheetRequest,
+    GridProperties, GridRange, ProtectedRange, Request, SheetProperties, UpdateCellsRequest,
+    UpdateSheetPropertiesRequest,
 };
 use google_sheets4::FieldMask;
 

@@ -7,9 +7,9 @@ use crate::cli::args::{Cli, McpArgs};
 use crate::config::AppConfig;
 use crate::error::Result;
 
-use std::io::{self, BufRead, Write};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::io::{self, BufRead, Write};
 
 use super::tools::GSheetTools;
 
@@ -116,114 +116,106 @@ async fn run_stdio_server(config: AppConfig) -> Result<()> {
 /// Handle a JSON-RPC request (used by both stdio and HTTP transports)
 pub async fn handle_rpc_request(tools: &GSheetTools, request: JsonRpcRequest) -> JsonRpcResponse {
     let result = match request.method.as_str() {
-        "initialize" => {
-            Ok(serde_json::json!({
-                "protocolVersion": "2024-11-05",
-                "capabilities": {
-                    "tools": {}
-                },
-                "serverInfo": {
-                    "name": "gsheet-cli",
-                    "version": env!("CARGO_PKG_VERSION")
-                }
-            }))
-        }
-        "tools/list" => {
-            Ok(serde_json::json!({
-                "tools": [
-                    {
-                        "name": "read_range",
-                        "description": "Read values from a cell range in a Google Sheet",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
-                                "range": {"type": "string", "description": "The range in A1 notation"}
-                            },
-                            "required": ["spreadsheet_id", "range"]
-                        }
-                    },
-                    {
-                        "name": "write_range",
-                        "description": "Write values to a cell range in a Google Sheet",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
-                                "range": {"type": "string", "description": "The range in A1 notation"},
-                                "values": {"type": "array", "description": "2D array of values to write"}
-                            },
-                            "required": ["spreadsheet_id", "range", "values"]
-                        }
-                    },
-                    {
-                        "name": "list_sheets",
-                        "description": "List all sheets/tabs in a spreadsheet",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"}
-                            },
-                            "required": ["spreadsheet_id"]
-                        }
-                    },
-                    {
-                        "name": "create_sheet",
-                        "description": "Create a new sheet/tab",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
-                                "title": {"type": "string", "description": "Name for the new sheet"}
-                            },
-                            "required": ["spreadsheet_id", "title"]
-                        }
-                    },
-                    {
-                        "name": "format_range",
-                        "description": "Apply formatting to a cell range",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string"},
-                                "range": {"type": "string"},
-                                "background_color": {"type": "string", "description": "Hex color like #FF0000"},
-                                "text_color": {"type": "string"},
-                                "bold": {"type": "boolean"},
-                                "italic": {"type": "boolean"}
-                            },
-                            "required": ["spreadsheet_id", "range"]
-                        }
-                    },
-                    {
-                        "name": "run_macro",
-                        "description": "Execute a Google Apps Script function",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "spreadsheet_id": {"type": "string"},
-                                "function_name": {"type": "string"},
-                                "args": {"type": "array"}
-                            },
-                            "required": ["spreadsheet_id", "function_name"]
-                        }
+        "initialize" => Ok(serde_json::json!({
+            "protocolVersion": "2024-11-05",
+            "capabilities": {
+                "tools": {}
+            },
+            "serverInfo": {
+                "name": "gsheet-cli",
+                "version": env!("CARGO_PKG_VERSION")
+            }
+        })),
+        "tools/list" => Ok(serde_json::json!({
+            "tools": [
+                {
+                    "name": "read_range",
+                    "description": "Read values from a cell range in a Google Sheet",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
+                            "range": {"type": "string", "description": "The range in A1 notation"}
+                        },
+                        "required": ["spreadsheet_id", "range"]
                     }
-                ]
-            }))
-        }
+                },
+                {
+                    "name": "write_range",
+                    "description": "Write values to a cell range in a Google Sheet",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
+                            "range": {"type": "string", "description": "The range in A1 notation"},
+                            "values": {"type": "array", "description": "2D array of values to write"}
+                        },
+                        "required": ["spreadsheet_id", "range", "values"]
+                    }
+                },
+                {
+                    "name": "list_sheets",
+                    "description": "List all sheets/tabs in a spreadsheet",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"}
+                        },
+                        "required": ["spreadsheet_id"]
+                    }
+                },
+                {
+                    "name": "create_sheet",
+                    "description": "Create a new sheet/tab",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string", "description": "The spreadsheet ID"},
+                            "title": {"type": "string", "description": "Name for the new sheet"}
+                        },
+                        "required": ["spreadsheet_id", "title"]
+                    }
+                },
+                {
+                    "name": "format_range",
+                    "description": "Apply formatting to a cell range",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string"},
+                            "range": {"type": "string"},
+                            "background_color": {"type": "string", "description": "Hex color like #FF0000"},
+                            "text_color": {"type": "string"},
+                            "bold": {"type": "boolean"},
+                            "italic": {"type": "boolean"}
+                        },
+                        "required": ["spreadsheet_id", "range"]
+                    }
+                },
+                {
+                    "name": "run_macro",
+                    "description": "Execute a Google Apps Script function",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "spreadsheet_id": {"type": "string"},
+                            "function_name": {"type": "string"},
+                            "args": {"type": "array"}
+                        },
+                        "required": ["spreadsheet_id", "function_name"]
+                    }
+                }
+            ]
+        })),
         "tools/call" => {
             let params = request.params.unwrap_or(Value::Null);
             handle_tool_call(tools, params).await
         }
-        "notifications/initialized" | "ping" => {
-            Ok(serde_json::json!({}))
-        }
-        _ => {
-            Err(JsonRpcError {
-                code: -32601,
-                message: format!("Method not found: {}", request.method),
-            })
-        }
+        "notifications/initialized" | "ping" => Ok(serde_json::json!({})),
+        _ => Err(JsonRpcError {
+            code: -32601,
+            message: format!("Method not found: {}", request.method),
+        }),
     };
 
     match result {
@@ -242,25 +234,35 @@ pub async fn handle_rpc_request(tools: &GSheetTools, request: JsonRpcRequest) ->
     }
 }
 
-async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Result<Value, JsonRpcError> {
-    let tool_name = params.get("name")
+async fn handle_tool_call(
+    tools: &GSheetTools,
+    params: Value,
+) -> std::result::Result<Value, JsonRpcError> {
+    let tool_name = params
+        .get("name")
         .and_then(|v| v.as_str())
         .ok_or_else(|| JsonRpcError {
             code: -32602,
             message: "Missing tool name".to_string(),
         })?;
 
-    let arguments = params.get("arguments")
+    let arguments = params
+        .get("arguments")
         .cloned()
         .unwrap_or(Value::Object(serde_json::Map::new()));
 
     match tool_name {
         "read_range" => {
-            let input: super::tools::ReadRangeInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::ReadRangeInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.read_range(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.read_range(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -270,11 +272,16 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
             }))
         }
         "write_range" => {
-            let input: super::tools::WriteRangeInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::WriteRangeInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.write_range(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.write_range(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -284,11 +291,16 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
             }))
         }
         "list_sheets" => {
-            let input: super::tools::ListSheetsInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::ListSheetsInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.list_sheets(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.list_sheets(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -298,11 +310,16 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
             }))
         }
         "create_sheet" => {
-            let input: super::tools::CreateSheetInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::CreateSheetInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.create_sheet(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.create_sheet(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -312,11 +329,16 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
             }))
         }
         "format_range" => {
-            let input: super::tools::FormatRangeInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::FormatRangeInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.format_range(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.format_range(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -326,11 +348,16 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
             }))
         }
         "run_macro" => {
-            let input: super::tools::RunMacroInput = serde_json::from_value(arguments)
-                .map_err(|e| JsonRpcError { code: -32602, message: e.to_string() })?;
+            let input: super::tools::RunMacroInput =
+                serde_json::from_value(arguments).map_err(|e| JsonRpcError {
+                    code: -32602,
+                    message: e.to_string(),
+                })?;
 
-            let result = tools.run_macro(input).await
-                .map_err(|e| JsonRpcError { code: -32000, message: e.to_string() })?;
+            let result = tools.run_macro(input).await.map_err(|e| JsonRpcError {
+                code: -32000,
+                message: e.to_string(),
+            })?;
 
             Ok(serde_json::json!({
                 "content": [{
@@ -342,6 +369,6 @@ async fn handle_tool_call(tools: &GSheetTools, params: Value) -> std::result::Re
         _ => Err(JsonRpcError {
             code: -32601,
             message: format!("Unknown tool: {}", tool_name),
-        })
+        }),
     }
 }

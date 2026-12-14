@@ -1,7 +1,7 @@
 //! DuckDB schema definitions
 
-use crate::error::Result;
 use super::db::CacheDb;
+use crate::error::Result;
 
 #[allow(dead_code)]
 impl CacheDb {
@@ -134,7 +134,10 @@ impl CacheDb {
 
     /// Check if a spreadsheet exists in the cache
     pub fn spreadsheet_exists(&self, spreadsheet_id: &str) -> Result<bool> {
-        let conn = self.conn.lock().map_err(|e| crate::error::CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| crate::error::CacheError::Database(e.to_string()))?;
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM spreadsheets WHERE id = ?",
             [spreadsheet_id],
@@ -145,7 +148,10 @@ impl CacheDb {
 
     /// Check if a sheet exists in the cache
     pub fn sheet_exists(&self, spreadsheet_id: &str, sheet_id: i32) -> Result<bool> {
-        let conn = self.conn.lock().map_err(|e| crate::error::CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| crate::error::CacheError::Database(e.to_string()))?;
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sheets WHERE spreadsheet_id = ? AND id = ?",
             duckdb::params![spreadsheet_id, sheet_id],
@@ -162,7 +168,7 @@ pub struct CachedSpreadsheet {
     pub title: String,
     pub locale: Option<String>,
     pub time_zone: Option<String>,
-    pub last_synced_at: Option<String>,  // ISO 8601 string
+    pub last_synced_at: Option<String>, // ISO 8601 string
     pub etag: Option<String>,
 }
 
@@ -178,7 +184,7 @@ pub struct CachedSheet {
     pub column_count: Option<i32>,
     pub frozen_row_count: i32,
     pub frozen_column_count: i32,
-    pub last_synced_at: Option<String>,  // ISO 8601 string
+    pub last_synced_at: Option<String>, // ISO 8601 string
 }
 
 /// Cached cell data
@@ -193,6 +199,6 @@ pub struct CachedCell {
     pub formula: Option<String>,
     pub hyperlink: Option<String>,
     pub note: Option<String>,
-    pub cached_at: String,  // ISO 8601 string
+    pub cached_at: String, // ISO 8601 string
     pub is_dirty: bool,
 }

@@ -21,7 +21,8 @@ use google_sheets4::hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::connect::HttpConnector;
 
 /// Type alias for the authenticator type used by Google APIs
-pub type GoogleAuthenticator = yup_oauth2::authenticator::Authenticator<HttpsConnector<HttpConnector>>;
+pub type GoogleAuthenticator =
+    yup_oauth2::authenticator::Authenticator<HttpsConnector<HttpConnector>>;
 
 /// Google API scopes required for Google Sheets and Apps Script
 pub const SHEETS_SCOPES: &[&str] = &[
@@ -69,15 +70,16 @@ impl AuthManager {
         info!(method = ?config.method, "Initializing authentication");
         match config.method {
             AuthMethod::OAuth => {
-                let client_secret_path = config
-                    .oauth_client_secret_path
-                    .as_ref()
-                    .ok_or_else(|| AuthError::InvalidOAuthConfig(
-                        "OAuth client secret path not configured".into()
-                    ))?;
+                let client_secret_path =
+                    config.oauth_client_secret_path.as_ref().ok_or_else(|| {
+                        AuthError::InvalidOAuthConfig(
+                            "OAuth client secret path not configured".into(),
+                        )
+                    })?;
 
                 let token_path = config.token_path()?;
-                let authenticator = create_oauth_authenticator_v2(client_secret_path, &token_path).await?;
+                let authenticator =
+                    create_oauth_authenticator_v2(client_secret_path, &token_path).await?;
 
                 Ok(Self {
                     authenticator,
@@ -85,12 +87,11 @@ impl AuthManager {
                 })
             }
             AuthMethod::ServiceAccount => {
-                let key_path = config
-                    .service_account_key_path
-                    .as_ref()
-                    .ok_or_else(|| AuthError::InvalidServiceAccountKey(
-                        "Service account key path not configured".into()
-                    ))?;
+                let key_path = config.service_account_key_path.as_ref().ok_or_else(|| {
+                    AuthError::InvalidServiceAccountKey(
+                        "Service account key path not configured".into(),
+                    )
+                })?;
 
                 let authenticator = create_service_account_authenticator_v2(key_path).await?;
 
@@ -141,7 +142,8 @@ impl AuthProvider for AuthManager {
     async fn get_token(&self) -> Result<String> {
         let scopes = all_scopes();
 
-        let token = self.authenticator
+        let token = self
+            .authenticator
             .token(&scopes)
             .await
             .map_err(|e| AuthError::OAuth(e.to_string()))?;
@@ -164,10 +166,12 @@ async fn create_oauth_authenticator_v2(
 ) -> Result<GoogleAuthenticator> {
     let secret = yup_oauth2::read_application_secret(client_secret_path)
         .await
-        .map_err(|e| AuthError::InvalidOAuthConfig(format!(
-            "Failed to read client secret from {:?}: {}",
-            client_secret_path, e
-        )))?;
+        .map_err(|e| {
+            AuthError::InvalidOAuthConfig(format!(
+                "Failed to read client secret from {:?}: {}",
+                client_secret_path, e
+            ))
+        })?;
 
     if let Some(parent) = token_cache_path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -182,12 +186,12 @@ async fn create_oauth_authenticator_v2(
 
     let auth = yup_oauth2::InstalledFlowAuthenticator::builder(
         secret,
-        yup_oauth2::InstalledFlowReturnMethod::HTTPRedirect
+        yup_oauth2::InstalledFlowReturnMethod::HTTPRedirect,
     )
-        .persist_tokens_to_disk(token_cache_path)
-        .build()
-        .await
-        .map_err(|e| AuthError::OAuth(format!("Failed to create authenticator: {}", e)))?;
+    .persist_tokens_to_disk(token_cache_path)
+    .build()
+    .await
+    .map_err(|e| AuthError::OAuth(format!("Failed to create authenticator: {}", e)))?;
 
     // Secure the token file after creation (if it exists)
     secure_token_file(token_cache_path);
@@ -220,15 +224,22 @@ async fn create_service_account_authenticator_v2(
 ) -> Result<GoogleAuthenticator> {
     let key = yup_oauth2::read_service_account_key(key_path)
         .await
-        .map_err(|e| AuthError::InvalidServiceAccountKey(format!(
-            "Failed to read service account key from {:?}: {}",
-            key_path, e
-        )))?;
+        .map_err(|e| {
+            AuthError::InvalidServiceAccountKey(format!(
+                "Failed to read service account key from {:?}: {}",
+                key_path, e
+            ))
+        })?;
 
     let auth = yup_oauth2::ServiceAccountAuthenticator::builder(key)
         .build()
         .await
-        .map_err(|e| AuthError::OAuth(format!("Failed to create service account authenticator: {}", e)))?;
+        .map_err(|e| {
+            AuthError::OAuth(format!(
+                "Failed to create service account authenticator: {}",
+                e
+            ))
+        })?;
 
     Ok(auth)
 }

@@ -55,7 +55,8 @@ async fn login(
         ));
     } else {
         // OAuth login
-        let client_secret_path = client_secret.or_else(|| config.auth.oauth_client_secret_path.clone());
+        let client_secret_path =
+            client_secret.or_else(|| config.auth.oauth_client_secret_path.clone());
 
         let client_secret_path = match client_secret_path {
             Some(p) => p,

@@ -15,13 +15,28 @@ pub async fn execute(args: CacheArgs, cli: &Cli) -> Result<()> {
             status(&config)?;
         }
         CacheCommands::Sync { spreadsheet } => {
-            sync(&config, spreadsheet.or_else(|| cli.spreadsheet.clone()), cli).await?;
+            sync(
+                &config,
+                spreadsheet.or_else(|| cli.spreadsheet.clone()),
+                cli,
+            )
+            .await?;
         }
         CacheCommands::Pull { spreadsheet } => {
-            pull(&config, spreadsheet.or_else(|| cli.spreadsheet.clone()), cli).await?;
+            pull(
+                &config,
+                spreadsheet.or_else(|| cli.spreadsheet.clone()),
+                cli,
+            )
+            .await?;
         }
         CacheCommands::Push { spreadsheet } => {
-            push(&config, spreadsheet.or_else(|| cli.spreadsheet.clone()), cli).await?;
+            push(
+                &config,
+                spreadsheet.or_else(|| cli.spreadsheet.clone()),
+                cli,
+            )
+            .await?;
         }
         CacheCommands::Invalidate { spreadsheet } => {
             invalidate(&config, spreadsheet)?;
@@ -50,9 +65,7 @@ fn status(config: &AppConfig) -> Result<()> {
     if !spreadsheets.is_empty() {
         println!("\nCached spreadsheets:");
         for ss in spreadsheets {
-            let synced = ss
-                .last_synced_at
-                .unwrap_or_else(|| "never".to_string());
+            let synced = ss.last_synced_at.unwrap_or_else(|| "never".to_string());
             println!("  {} ({}) - last synced: {}", ss.title, ss.id, synced);
         }
     }

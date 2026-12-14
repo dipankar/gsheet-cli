@@ -4,8 +4,7 @@
 
 use crate::error::{Error, Result};
 use google_sheets4::api::{
-    CellData, GridRange, PivotGroup, PivotTable, PivotValue, Request,
-    UpdateCellsRequest,
+    CellData, GridRange, PivotGroup, PivotTable, PivotValue, Request, UpdateCellsRequest,
 };
 use serde::{Deserialize, Serialize};
 
@@ -324,7 +323,9 @@ impl SheetsClient {
             .ok_or_else(|| Error::InvalidRange(config.source_range.clone()))?;
 
         let source_sheet_name = source.sheet.as_deref().unwrap_or("Sheet1");
-        let source_sheet = self.get_sheet_by_name(spreadsheet_id, source_sheet_name).await?;
+        let source_sheet = self
+            .get_sheet_by_name(spreadsheet_id, source_sheet_name)
+            .await?;
 
         // Build the pivot table
         let pivot_table = build_pivot_table(&config, source_sheet.id, &source)?;
@@ -358,11 +359,7 @@ impl SheetsClient {
     }
 
     /// Delete a pivot table by clearing the anchor cell
-    pub async fn delete_pivot_table(
-        &self,
-        spreadsheet_id: &str,
-        location: &str,
-    ) -> Result<()> {
+    pub async fn delete_pivot_table(&self, spreadsheet_id: &str, location: &str) -> Result<()> {
         self.clear_values(spreadsheet_id, location).await?;
         Ok(())
     }
@@ -380,35 +377,34 @@ fn build_pivot_table(
         start_row_index: Some(source_range.start.row_index() as i32),
         end_row_index: source_range.end.as_ref().map(|e| e.row_index() as i32 + 1),
         start_column_index: Some(source_range.start.column_index() as i32),
-        end_column_index: source_range.end.as_ref().map(|e| e.column_index() as i32 + 1),
+        end_column_index: source_range
+            .end
+            .as_ref()
+            .map(|e| e.column_index() as i32 + 1),
     };
 
     // Build row groups
-    let rows: Vec<PivotGroup> = config
-        .rows
-        .iter()
-        .map(build_pivot_group)
-        .collect();
+    let rows: Vec<PivotGroup> = config.rows.iter().map(build_pivot_group).collect();
 
     // Build column groups
-    let columns: Vec<PivotGroup> = config
-        .columns
-        .iter()
-        .map(build_pivot_group)
-        .collect();
+    let columns: Vec<PivotGroup> = config.columns.iter().map(build_pivot_group).collect();
 
     // Build values
-    let values: Vec<PivotValue> = config
-        .values
-        .iter()
-        .map(build_pivot_value)
-        .collect();
+    let values: Vec<PivotValue> = config.values.iter().map(build_pivot_value).collect();
 
     Ok(PivotTable {
         source: Some(source_grid),
         rows: if rows.is_empty() { None } else { Some(rows) },
-        columns: if columns.is_empty() { None } else { Some(columns) },
-        values: if values.is_empty() { None } else { Some(values) },
+        columns: if columns.is_empty() {
+            None
+        } else {
+            Some(columns)
+        },
+        values: if values.is_empty() {
+            None
+        } else {
+            Some(values)
+        },
         value_layout: config.value_layout.as_ref().map(|l| l.to_string()),
         ..Default::default()
     })
@@ -431,7 +427,10 @@ fn build_pivot_value(config: &PivotValueConfig) -> PivotValue {
         source_column_offset: config.source_column_offset,
         formula: config.formula.clone(),
         summarize_function: Some(config.summarize_function.to_string()),
-        calculated_display_type: config.calculated_display_type.as_ref().map(|t| t.to_string()),
+        calculated_display_type: config
+            .calculated_display_type
+            .as_ref()
+            .map(|t| t.to_string()),
         name: config.name.clone(),
         ..Default::default()
     }

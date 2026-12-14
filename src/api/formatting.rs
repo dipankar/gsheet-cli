@@ -10,10 +10,9 @@
 
 use crate::error::Result;
 use google_sheets4::api::{
-    Border, CellData, CellFormat, GridRange, MergeCellsRequest,
-    RepeatCellRequest, Request, TextFormat, NumberFormat, UnmergeCellsRequest,
-    UpdateBordersRequest, UpdateDimensionPropertiesRequest, DimensionRange,
-    DimensionProperties,
+    Border, CellData, CellFormat, DimensionProperties, DimensionRange, GridRange,
+    MergeCellsRequest, NumberFormat, RepeatCellRequest, Request, TextFormat, UnmergeCellsRequest,
+    UpdateBordersRequest, UpdateDimensionPropertiesRequest,
 };
 use google_sheets4::FieldMask;
 
@@ -126,12 +125,7 @@ impl SheetsClient {
 
     /// Set font size
     #[allow(dead_code)]
-    pub async fn set_font_size(
-        &self,
-        spreadsheet_id: &str,
-        range: &str,
-        size: i32,
-    ) -> Result<()> {
+    pub async fn set_font_size(&self, spreadsheet_id: &str, range: &str, size: i32) -> Result<()> {
         self.format_cells(
             spreadsheet_id,
             range,
@@ -200,7 +194,12 @@ impl SheetsClient {
     }
 
     /// Set underline
-    pub async fn set_underline(&self, spreadsheet_id: &str, range: &str, underline: bool) -> Result<()> {
+    pub async fn set_underline(
+        &self,
+        spreadsheet_id: &str,
+        range: &str,
+        underline: bool,
+    ) -> Result<()> {
         self.format_cells(
             spreadsheet_id,
             range,
@@ -213,7 +212,12 @@ impl SheetsClient {
     }
 
     /// Set strikethrough
-    pub async fn set_strikethrough(&self, spreadsheet_id: &str, range: &str, strikethrough: bool) -> Result<()> {
+    pub async fn set_strikethrough(
+        &self,
+        spreadsheet_id: &str,
+        range: &str,
+        strikethrough: bool,
+    ) -> Result<()> {
         self.format_cells(
             spreadsheet_id,
             range,
@@ -226,7 +230,12 @@ impl SheetsClient {
     }
 
     /// Set text wrap
-    pub async fn set_wrap(&self, spreadsheet_id: &str, range: &str, wrap: WrapStrategy) -> Result<()> {
+    pub async fn set_wrap(
+        &self,
+        spreadsheet_id: &str,
+        range: &str,
+        wrap: WrapStrategy,
+    ) -> Result<()> {
         self.format_cells(
             spreadsheet_id,
             range,
@@ -265,8 +274,14 @@ impl SheetsClient {
                 bottom: border_config.bottom.as_ref().map(|s| s.to_api_border()),
                 left: border_config.left.as_ref().map(|s| s.to_api_border()),
                 right: border_config.right.as_ref().map(|s| s.to_api_border()),
-                inner_horizontal: border_config.inner_horizontal.as_ref().map(|s| s.to_api_border()),
-                inner_vertical: border_config.inner_vertical.as_ref().map(|s| s.to_api_border()),
+                inner_horizontal: border_config
+                    .inner_horizontal
+                    .as_ref()
+                    .map(|s| s.to_api_border()),
+                inner_vertical: border_config
+                    .inner_vertical
+                    .as_ref()
+                    .map(|s| s.to_api_border()),
             }),
             ..Default::default()
         };
@@ -893,7 +908,10 @@ impl std::str::FromStr for BorderStyleType {
             "DASHED" => Ok(BorderStyleType::Dashed),
             "DOTTED" => Ok(BorderStyleType::Dotted),
             "DOUBLE" => Ok(BorderStyleType::Double),
-            _ => Err(crate::error::Error::Other(format!("Unknown border style: {}", s))),
+            _ => Err(crate::error::Error::Other(format!(
+                "Unknown border style: {}",
+                s
+            ))),
         }
     }
 }
@@ -927,7 +945,10 @@ impl std::str::FromStr for MergeType {
             "ALL" | "MERGE_ALL" => Ok(MergeType::All),
             "COLUMNS" | "MERGE_COLUMNS" => Ok(MergeType::Columns),
             "ROWS" | "MERGE_ROWS" => Ok(MergeType::Rows),
-            _ => Err(crate::error::Error::Other(format!("Unknown merge type: {}", s))),
+            _ => Err(crate::error::Error::Other(format!(
+                "Unknown merge type: {}",
+                s
+            ))),
         }
     }
 }

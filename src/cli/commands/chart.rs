@@ -50,7 +50,11 @@ pub async fn execute(args: ChartArgs, cli: &Cli) -> Result<()> {
                 .await?;
             }
         }
-        ChartCommands::Update { id, title, from_json } => {
+        ChartCommands::Update {
+            id,
+            title,
+            from_json,
+        } => {
             if let Some(json_path) = from_json {
                 update_from_json(&client, &spreadsheet_id, id, &json_path).await?;
             } else if let Some(new_title) = title {
@@ -80,8 +84,17 @@ pub async fn execute(args: ChartArgs, cli: &Cli) -> Result<()> {
             title,
             sheet,
         } => {
-            create_bubble(&client, &spreadsheet_id, &x_data, &y_data, sizes, series, title, sheet)
-                .await?;
+            create_bubble(
+                &client,
+                &spreadsheet_id,
+                &x_data,
+                &y_data,
+                sizes,
+                series,
+                title,
+                sheet,
+            )
+            .await?;
         }
         ChartCommands::Candlestick { data, title, sheet } => {
             create_candlestick(&client, &spreadsheet_id, &data, title, sheet).await?;
@@ -132,7 +145,16 @@ pub async fn execute(args: ChartArgs, cli: &Cli) -> Result<()> {
             title,
             sheet,
         } => {
-            create_org(&client, &spreadsheet_id, &labels, parents, tooltips, title, sheet).await?;
+            create_org(
+                &client,
+                &spreadsheet_id,
+                &labels,
+                parents,
+                tooltips,
+                title,
+                sheet,
+            )
+            .await?;
         }
     }
 
@@ -246,7 +268,10 @@ async fn create(
         .create_chart_advanced(spreadsheet_id, sheet_id, config)
         .await?;
 
-    print_success(&format!("Created {} chart with ID {}", chart_type, chart_id));
+    print_success(&format!(
+        "Created {} chart with ID {}",
+        chart_type, chart_id
+    ));
     Ok(())
 }
 
@@ -300,7 +325,11 @@ async fn update_from_json(
     // Update the chart
     client.update_chart(spreadsheet_id, id, chart_spec).await?;
 
-    print_success(&format!("Updated chart {} from {}", id, json_path.display()));
+    print_success(&format!(
+        "Updated chart {} from {}",
+        id,
+        json_path.display()
+    ));
     Ok(())
 }
 
@@ -330,18 +359,11 @@ async fn move_chart(
         .move_chart(spreadsheet_id, id, sheet_id, position)
         .await?;
 
-    print_success(&format!(
-        "Moved chart {} to row {}, col {}",
-        id, row, col
-    ));
+    print_success(&format!("Moved chart {} to row {}, col {}", id, row, col));
     Ok(())
 }
 
-async fn delete(
-    client: &crate::api::SheetsClient,
-    spreadsheet_id: &str,
-    id: i32,
-) -> Result<()> {
+async fn delete(client: &crate::api::SheetsClient, spreadsheet_id: &str, id: i32) -> Result<()> {
     client.delete_chart(spreadsheet_id, id).await?;
     print_success(&format!("Deleted chart {}", id));
     Ok(())
@@ -430,7 +452,14 @@ async fn create_histogram(
     let sheet_id = get_sheet_id(client, spreadsheet_id, sheet.as_deref()).await?;
 
     let chart_id = client
-        .create_histogram_chart(spreadsheet_id, sheet_id, data, bucket_size, title.as_deref(), None)
+        .create_histogram_chart(
+            spreadsheet_id,
+            sheet_id,
+            data,
+            bucket_size,
+            title.as_deref(),
+            None,
+        )
         .await?;
 
     print_success(&format!("Created histogram chart with ID {}", chart_id));

@@ -151,7 +151,11 @@ impl<'a> SyncManager<'a> {
             }
         }
 
-        Ok(SyncResult::success(cells_synced, sheets_synced, start.elapsed()))
+        Ok(SyncResult::success(
+            cells_synced,
+            sheets_synced,
+            start.elapsed(),
+        ))
     }
 
     /// Push local changes to Google Sheets
@@ -173,13 +177,12 @@ impl<'a> SyncManager<'a> {
 
         // Get sheet info to map sheet_id to title
         let sheets = self.db.get_sheets(spreadsheet_id)?;
-        let sheet_titles: std::collections::HashMap<i32, String> = sheets
-            .into_iter()
-            .map(|s| (s.id, s.title))
-            .collect();
+        let sheet_titles: std::collections::HashMap<i32, String> =
+            sheets.into_iter().map(|s| (s.id, s.title)).collect();
 
         // Group cells by sheet for batch updates
-        let mut cells_by_sheet: std::collections::HashMap<i32, Vec<&CachedCell>> = std::collections::HashMap::new();
+        let mut cells_by_sheet: std::collections::HashMap<i32, Vec<&CachedCell>> =
+            std::collections::HashMap::new();
         for cell in &dirty_cells {
             cells_by_sheet.entry(cell.sheet_id).or_default().push(cell);
         }
@@ -201,9 +204,16 @@ impl<'a> SyncManager<'a> {
                     cell.row + 1
                 );
 
-                let value = cell.value.clone().unwrap_or(serde_json::Value::String(String::new()));
+                let value = cell
+                    .value
+                    .clone()
+                    .unwrap_or(serde_json::Value::String(String::new()));
 
-                match self.client.update_values(spreadsheet_id, &range, vec![vec![value]]).await {
+                match self
+                    .client
+                    .update_values(spreadsheet_id, &range, vec![vec![value]])
+                    .await
+                {
                     Ok(_) => cells_synced += 1,
                     Err(e) => {
                         tracing::warn!("Failed to push cell at {}: {}", range, e);
@@ -245,16 +255,14 @@ impl<'a> SyncManager<'a> {
 #[allow(dead_code)]
 pub fn needs_refresh(last_synced: Option<&str>, ttl_seconds: u64) -> bool {
     match last_synced {
-        Some(ts) => {
-            match chrono::DateTime::parse_from_rfc3339(ts) {
-                Ok(parsed) => {
-                    let now = Utc::now();
-                    let elapsed = now.signed_duration_since(parsed);
-                    elapsed.num_seconds() > ttl_seconds as i64
-                }
-                Err(_) => true,
+        Some(ts) => match chrono::DateTime::parse_from_rfc3339(ts) {
+            Ok(parsed) => {
+                let now = Utc::now();
+                let elapsed = now.signed_duration_since(parsed);
+                elapsed.num_seconds() > ttl_seconds as i64
             }
-        }
+            Err(_) => true,
+        },
         None => true,
     }
 }

@@ -59,8 +59,7 @@ impl AppConfig {
             std::fs::create_dir_all(parent)?;
         }
 
-        let toml = toml::to_string_pretty(self)
-            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        let toml = toml::to_string_pretty(self).map_err(|e| ConfigError::Invalid(e.to_string()))?;
 
         std::fs::write(&config_path, toml)?;
         Ok(())

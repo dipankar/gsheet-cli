@@ -118,10 +118,16 @@ pub fn format_cache_stats(stats: &crate::cache::CacheStats) -> String {
     table.set_content_arrangement(ContentArrangement::Dynamic);
     table.set_header(vec!["Metric", "Value"]);
 
-    table.add_row(vec![Cell::new("Spreadsheets"), Cell::new(stats.spreadsheet_count)]);
+    table.add_row(vec![
+        Cell::new("Spreadsheets"),
+        Cell::new(stats.spreadsheet_count),
+    ]);
     table.add_row(vec![Cell::new("Sheets"), Cell::new(stats.sheet_count)]);
     table.add_row(vec![Cell::new("Cells"), Cell::new(stats.cell_count)]);
-    table.add_row(vec![Cell::new("Dirty Cells"), Cell::new(stats.dirty_cell_count)]);
+    table.add_row(vec![
+        Cell::new("Dirty Cells"),
+        Cell::new(stats.dirty_cell_count),
+    ]);
 
     table.to_string()
 }

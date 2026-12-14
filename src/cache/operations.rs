@@ -14,7 +14,10 @@ impl CacheDb {
 
     /// Store or update spreadsheet metadata
     pub fn upsert_spreadsheet(&self, spreadsheet: &CachedSpreadsheet) -> Result<()> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         conn.execute(
             r#"
@@ -42,7 +45,10 @@ impl CacheDb {
 
     /// Get spreadsheet metadata
     pub fn get_spreadsheet(&self, spreadsheet_id: &str) -> Result<Option<CachedSpreadsheet>> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let result = conn.query_row(
             "SELECT id, title, locale, time_zone, last_synced_at, etag FROM spreadsheets WHERE id = ?",
@@ -68,7 +74,10 @@ impl CacheDb {
 
     /// List all cached spreadsheets
     pub fn list_spreadsheets(&self) -> Result<Vec<CachedSpreadsheet>> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
             "SELECT id, title, locale, time_zone, last_synced_at, etag FROM spreadsheets ORDER BY title"
@@ -95,11 +104,23 @@ impl CacheDb {
 
     /// Delete a spreadsheet and all its data
     pub fn delete_spreadsheet(&self, spreadsheet_id: &str) -> Result<()> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
-        conn.execute("DELETE FROM cells WHERE spreadsheet_id = ?", [spreadsheet_id])?;
-        conn.execute("DELETE FROM cell_formats WHERE spreadsheet_id = ?", [spreadsheet_id])?;
-        conn.execute("DELETE FROM sheets WHERE spreadsheet_id = ?", [spreadsheet_id])?;
+        conn.execute(
+            "DELETE FROM cells WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
+        conn.execute(
+            "DELETE FROM cell_formats WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
+        conn.execute(
+            "DELETE FROM sheets WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
         conn.execute("DELETE FROM spreadsheets WHERE id = ?", [spreadsheet_id])?;
 
         Ok(())
@@ -111,7 +132,10 @@ impl CacheDb {
 
     /// Store or update sheet metadata
     pub fn upsert_sheet(&self, sheet: &CachedSheet) -> Result<()> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         conn.execute(
             r#"
@@ -146,7 +170,10 @@ impl CacheDb {
 
     /// Get sheets for a spreadsheet
     pub fn get_sheets(&self, spreadsheet_id: &str) -> Result<Vec<CachedSheet>> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
             "SELECT spreadsheet_id, id, title, index_, sheet_type, row_count, column_count, frozen_row_count, frozen_column_count, last_synced_at FROM sheets WHERE spreadsheet_id = ? ORDER BY index_"
@@ -181,7 +208,10 @@ impl CacheDb {
 
     /// Store or update a cell
     pub fn upsert_cell(&self, cell: &CachedCell) -> Result<()> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let value_json = cell.value.as_ref().map(|v| v.to_string());
 
@@ -217,8 +247,17 @@ impl CacheDb {
     }
 
     /// Get a cell
-    pub fn get_cell(&self, spreadsheet_id: &str, sheet_id: i32, row: i32, col: i32) -> Result<Option<CachedCell>> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+    pub fn get_cell(
+        &self,
+        spreadsheet_id: &str,
+        sheet_id: i32,
+        row: i32,
+        col: i32,
+    ) -> Result<Option<CachedCell>> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let result = conn.query_row(
             "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, cached_at, is_dirty FROM cells WHERE spreadsheet_id = ? AND sheet_id = ? AND row = ? AND col = ?",
@@ -252,7 +291,10 @@ impl CacheDb {
 
     /// Get all dirty cells for a spreadsheet
     pub fn get_dirty_cells(&self, spreadsheet_id: &str) -> Result<Vec<CachedCell>> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
 
         let mut stmt = conn.prepare(
             "SELECT spreadsheet_id, sheet_id, row, col, value, formatted_value, formula, hyperlink, note, cached_at, is_dirty FROM cells WHERE spreadsheet_id = ? AND is_dirty = true ORDER BY sheet_id, row, col"
@@ -287,7 +329,10 @@ impl CacheDb {
 
     /// Clear dirty flags for all cells in a spreadsheet
     pub fn clear_dirty_flags(&self, spreadsheet_id: &str) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
         let rows = conn.execute(
             "UPDATE cells SET is_dirty = false WHERE spreadsheet_id = ? AND is_dirty = true",
             [spreadsheet_id],
@@ -297,14 +342,23 @@ impl CacheDb {
 
     /// Delete all cells for a spreadsheet
     pub fn delete_cells(&self, spreadsheet_id: &str) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
-        let rows = conn.execute("DELETE FROM cells WHERE spreadsheet_id = ?", [spreadsheet_id])?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
+        let rows = conn.execute(
+            "DELETE FROM cells WHERE spreadsheet_id = ?",
+            [spreadsheet_id],
+        )?;
         Ok(rows)
     }
 
     /// Delete cells for a specific sheet
     pub fn delete_sheet_cells(&self, spreadsheet_id: &str, sheet_id: i32) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| CacheError::Database(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| CacheError::Database(e.to_string()))?;
         let rows = conn.execute(
             "DELETE FROM cells WHERE spreadsheet_id = ? AND sheet_id = ?",
             params![spreadsheet_id, sheet_id],

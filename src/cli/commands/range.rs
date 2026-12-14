@@ -109,11 +109,7 @@ async fn set(
     Ok(())
 }
 
-async fn clear(
-    client: &crate::api::SheetsClient,
-    spreadsheet_id: &str,
-    range: &str,
-) -> Result<()> {
+async fn clear(client: &crate::api::SheetsClient, spreadsheet_id: &str, range: &str) -> Result<()> {
     let cleared = client.clear_values(spreadsheet_id, range).await?;
     print_success(&format!("Cleared {}", cleared));
     Ok(())

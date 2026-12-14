@@ -10,11 +10,11 @@
 use crate::auth::AuthManager;
 use crate::error::{Error, Result};
 use google_script1::api::{
-    Content, CreateProjectRequest, Deployment, DeploymentConfig, ExecutionRequest,
-    Project, UpdateDeploymentRequest, Version,
+    Content, CreateProjectRequest, Deployment, DeploymentConfig, ExecutionRequest, Project,
+    UpdateDeploymentRequest, Version,
 };
-use google_script1::Script;
 use google_script1::hyper_rustls::HttpsConnector;
+use google_script1::Script;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client as HyperClient;
 use hyper_util::rt::TokioExecutor;
@@ -112,15 +112,9 @@ impl ScriptClient {
     }
 
     /// Update project content (push source files)
-    pub async fn update_content(
-        &self,
-        script_id: &str,
-        files: Vec<ScriptFile>,
-    ) -> Result<()> {
-        let api_files: Vec<google_script1::api::File> = files
-            .into_iter()
-            .map(|f| f.to_api())
-            .collect();
+    pub async fn update_content(&self, script_id: &str, files: Vec<ScriptFile>) -> Result<()> {
+        let api_files: Vec<google_script1::api::File> =
+            files.into_iter().map(|f| f.to_api()).collect();
 
         let content = Content {
             script_id: Some(script_id.to_string()),
@@ -164,11 +158,7 @@ impl ScriptClient {
     }
 
     /// Get a specific version
-    pub async fn get_version(
-        &self,
-        script_id: &str,
-        version_number: i32,
-    ) -> Result<VersionInfo> {
+    pub async fn get_version(&self, script_id: &str, version_number: i32) -> Result<VersionInfo> {
         let (_, version) = self
             .hub
             .projects()
@@ -297,11 +287,7 @@ impl ScriptClient {
     }
 
     /// Delete a deployment
-    pub async fn delete_deployment(
-        &self,
-        script_id: &str,
-        deployment_id: &str,
-    ) -> Result<()> {
+    pub async fn delete_deployment(&self, script_id: &str, deployment_id: &str) -> Result<()> {
         self.hub
             .projects()
             .deployments_delete(script_id, deployment_id)
@@ -580,10 +566,7 @@ pub struct EntryPointInfo {
 
 impl EntryPointInfo {
     fn from_api(ep: &google_script1::api::EntryPoint) -> Self {
-        let web_app_url = ep
-            .web_app
-            .as_ref()
-            .and_then(|wa| wa.url.clone());
+        let web_app_url = ep.web_app.as_ref().and_then(|wa| wa.url.clone());
 
         Self {
             entry_point_type: ep.entry_point_type.clone().unwrap_or_default(),

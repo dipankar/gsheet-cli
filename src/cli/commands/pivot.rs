@@ -121,8 +121,10 @@ async fn list(
             if pivot_tables.is_empty() {
                 println!("No pivot tables found");
             } else {
-                println!("{:<30} {:<40} {:<15} {:<15} {:<15}",
-                    "LOCATION", "SOURCE", "ROWS", "COLUMNS", "VALUES");
+                println!(
+                    "{:<30} {:<40} {:<15} {:<15} {:<15}",
+                    "LOCATION", "SOURCE", "ROWS", "COLUMNS", "VALUES"
+                );
                 println!("{}", "-".repeat(115));
                 for p in &pivot_tables {
                     println!(
@@ -155,36 +157,41 @@ async fn get(
     let pivot = pivot_tables
         .iter()
         .find(|p| p.location.to_lowercase() == location.to_lowercase())
-        .ok_or_else(|| crate::error::Error::PivotTable(format!("Pivot table not found at: {}", location)))?;
+        .ok_or_else(|| {
+            crate::error::Error::PivotTable(format!("Pivot table not found at: {}", location))
+        })?;
 
     match output {
         OutputFormat::Json => {
-            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
-                "location": pivot.location,
-                "source_range": pivot.source_range,
-                "rows": pivot.rows.iter().map(|r| {
-                    serde_json::json!({
-                        "column": r.source_column,
-                        "label": r.label,
-                        "sort_order": r.sort_order
-                    })
-                }).collect::<Vec<_>>(),
-                "columns": pivot.columns.iter().map(|c| {
-                    serde_json::json!({
-                        "column": c.source_column,
-                        "label": c.label,
-                        "sort_order": c.sort_order
-                    })
-                }).collect::<Vec<_>>(),
-                "values": pivot.values.iter().map(|v| {
-                    serde_json::json!({
-                        "column": v.source_column,
-                        "formula": v.formula,
-                        "function": v.summarize_function,
-                        "name": v.name
-                    })
-                }).collect::<Vec<_>>()
-            }))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "location": pivot.location,
+                    "source_range": pivot.source_range,
+                    "rows": pivot.rows.iter().map(|r| {
+                        serde_json::json!({
+                            "column": r.source_column,
+                            "label": r.label,
+                            "sort_order": r.sort_order
+                        })
+                    }).collect::<Vec<_>>(),
+                    "columns": pivot.columns.iter().map(|c| {
+                        serde_json::json!({
+                            "column": c.source_column,
+                            "label": c.label,
+                            "sort_order": c.sort_order
+                        })
+                    }).collect::<Vec<_>>(),
+                    "values": pivot.values.iter().map(|v| {
+                        serde_json::json!({
+                            "column": v.source_column,
+                            "formula": v.formula,
+                            "function": v.summarize_function,
+                            "name": v.name
+                        })
+                    }).collect::<Vec<_>>()
+                }))?
+            );
         }
         _ => {
             println!("Pivot Table at {}:", pivot.location);
@@ -199,7 +206,10 @@ async fn get(
                         "  {}. Column {} {} {}",
                         i + 1,
                         row.source_column,
-                        row.label.as_deref().map(|l| format!("({})", l)).unwrap_or_default(),
+                        row.label
+                            .as_deref()
+                            .map(|l| format!("({})", l))
+                            .unwrap_or_default(),
                         row.sort_order.as_deref().unwrap_or("")
                     );
                 }
@@ -213,7 +223,10 @@ async fn get(
                         "  {}. Column {} {} {}",
                         i + 1,
                         col.source_column,
-                        col.label.as_deref().map(|l| format!("({})", l)).unwrap_or_default(),
+                        col.label
+                            .as_deref()
+                            .map(|l| format!("({})", l))
+                            .unwrap_or_default(),
                         col.sort_order.as_deref().unwrap_or("")
                     );
                 }
@@ -233,7 +246,10 @@ async fn get(
                         i + 1,
                         val.summarize_function,
                         source,
-                        val.name.as_deref().map(|n| format!("as \"{}\"", n)).unwrap_or_default()
+                        val.name
+                            .as_deref()
+                            .map(|n| format!("as \"{}\"", n))
+                            .unwrap_or_default()
                     );
                 }
             }
@@ -307,9 +323,15 @@ async fn update(
 ) -> Result<()> {
     // Pivot table update requires deleting and recreating
     // This is a limitation of the Google Sheets API
-    println!("Pivot table update at {} is not fully implemented.", location);
+    println!(
+        "Pivot table update at {} is not fully implemented.",
+        location
+    );
     println!("To update a pivot table:");
-    println!("  1. Use 'gsheet pivot get {}' to see current config", location);
+    println!(
+        "  1. Use 'gsheet pivot get {}' to see current config",
+        location
+    );
     println!("  2. Use 'gsheet pivot delete {}' to remove it", location);
     println!("  3. Use 'gsheet pivot create' with new parameters");
     Ok(())
@@ -344,13 +366,16 @@ fn parse_group_offsets(input: Option<&str>) -> Vec<PivotGroupConfig> {
         .map(|s| {
             s.split(',')
                 .filter_map(|part| {
-                    part.trim().parse::<i32>().ok().map(|offset| PivotGroupConfig {
-                        source_column_offset: offset,
-                        sort_order: None,
-                        show_totals: Some(true),
-                        group_rule: None,
-                        label: None,
-                    })
+                    part.trim()
+                        .parse::<i32>()
+                        .ok()
+                        .map(|offset| PivotGroupConfig {
+                            source_column_offset: offset,
+                            sort_order: None,
+                            show_totals: Some(true),
+                            group_rule: None,
+                            label: None,
+                        })
                 })
                 .collect()
         })
@@ -399,10 +424,8 @@ fn parse_filter_specs(input: Option<&str>) -> Vec<PivotFilterConfig> {
                     }
 
                     let column: i32 = parts[0].parse().ok()?;
-                    let values: Vec<String> = parts[1]
-                        .split(',')
-                        .map(|v| v.trim().to_string())
-                        .collect();
+                    let values: Vec<String> =
+                        parts[1].split(',').map(|v| v.trim().to_string()).collect();
 
                     Some(PivotFilterConfig {
                         source_column_offset: column,

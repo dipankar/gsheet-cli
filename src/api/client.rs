@@ -2,16 +2,16 @@
 
 use crate::auth::AuthManager;
 use crate::error::{Error, Result};
-use tracing::{debug, info, instrument};
 use google_sheets4::api::{
     BatchUpdateSpreadsheetRequest, BatchUpdateValuesRequest, ClearValuesRequest,
     Request as SheetRequest, Spreadsheet, ValueRange,
 };
-use google_sheets4::Sheets;
 use google_sheets4::hyper_rustls::HttpsConnector;
+use google_sheets4::Sheets;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client as HyperClient;
 use hyper_util::rt::TokioExecutor;
+use tracing::{debug, info, instrument};
 
 /// Type alias for the Sheets hub
 pub type SheetsHub = Sheets<HttpsConnector<HttpConnector>>;
