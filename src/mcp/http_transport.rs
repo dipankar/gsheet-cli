@@ -129,6 +129,14 @@ async fn handle_jsonrpc_request(
         }
     };
 
+    // Notifications get no JSON-RPC response body.
+    if super::server::is_notification(&json_req) {
+        return Response::builder()
+            .status(StatusCode::ACCEPTED)
+            .body(Full::new(Bytes::new()))
+            .unwrap_or_else(|_| Response::new(Full::new(Bytes::new())));
+    }
+
     // Handle the request using the shared handler
     let response = super::server::handle_rpc_request(&tools, json_req).await;
 

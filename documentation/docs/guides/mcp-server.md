@@ -32,14 +32,29 @@ Starts an HTTP server on port 8080.
 
 The MCP server exposes these tools:
 
-| Tool | Description |
-|------|-------------|
-| `read_range` | Read values from a cell range |
-| `write_range` | Write values to a cell range |
-| `list_sheets` | List all sheets in a spreadsheet |
-| `create_sheet` | Create a new sheet |
-| `format_range` | Apply formatting to a range |
-| `run_macro` | Execute a Google Apps Script function |
+| Tool | Description | CLI equivalent |
+|------|-------------|----------------|
+| `read_range` | Read values from a cell range (always live) | `range get` |
+| `write_range` | Write values to a cell range | `range set` |
+| `append_rows` | Append rows after the last row of data | `cell append` |
+| `clear_range` | Clear values, keeping formatting | `range clear` |
+| `find_in_range` | Find cells matching a regex (absolute cell refs) | `range find` |
+| `list_sheets` | List all sheets in a spreadsheet | `sheet list` |
+| `create_sheet` | Create a new sheet | `sheet create` |
+| `rename_sheet` | Rename a sheet | `sheet rename` |
+| `delete_sheet` | Delete a sheet (irreversible) | `sheet delete --yes` |
+| `format_range` | Apply colours, bold or italic to a range | `format` |
+| `run_macro` | Execute a Google Apps Script function | `script run` |
+
+Tool results are JSON text. When a call fails (for example not found, no
+access, quota exceeded after retries) the result has `isError: true` and its
+text is the same JSON error object the CLI prints with `-o json`, e.g.
+`{"error":{"code":"rate_limited","message":"...","hint":"..."}}`. Malformed
+arguments are rejected with JSON-RPC error `-32602`.
+
+The server never starts an interactive OAuth flow: run `gsheet auth login`
+first (or configure a service account). Logs go to stderr, so stdout carries
+only JSON-RPC messages. Writes invalidate the local cache exactly like the CLI.
 
 ### Tool Parameters
 
@@ -77,6 +92,21 @@ The MCP server exposes these tools:
   "spreadsheet_id": "1ABC...XYZ",
   "title": "New Sheet"
 }
+```
+
+#### append_rows / clear_range / find_in_range
+
+```json
+{"spreadsheet_id": "1ABC...XYZ", "range": "Sheet1", "values": [["a", 1]]}
+{"spreadsheet_id": "1ABC...XYZ", "range": "Sheet1!A2:D100"}
+{"spreadsheet_id": "1ABC...XYZ", "range": "Sheet1!A1:Z100", "pattern": "error|warning"}
+```
+
+#### rename_sheet / delete_sheet
+
+```json
+{"spreadsheet_id": "1ABC...XYZ", "title": "Old", "new_title": "New"}
+{"spreadsheet_id": "1ABC...XYZ", "title": "Scratch"}
 ```
 
 #### format_range

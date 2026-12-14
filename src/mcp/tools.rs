@@ -6,49 +6,27 @@
 
 use crate::api::SheetsClient;
 use crate::auth::AuthManager;
-use crate::cache::CacheDb;
 use crate::config::AppConfig;
 use crate::error::Result;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 /// Tool handler for Google Sheets operations
-#[allow(dead_code)]
 pub struct GSheetTools {
     config: AppConfig,
-    client: Arc<Mutex<Option<SheetsClient>>>,
-    cache: Arc<Mutex<Option<CacheDb>>>,
 }
 
 impl GSheetTools {
     pub fn new(config: AppConfig) -> Result<Self> {
-        Ok(Self {
-            config,
-            client: Arc::new(Mutex::new(None)),
-            cache: Arc::new(Mutex::new(None)),
-        })
+        Ok(Self { config })
     }
 
-    /// Initialize the client lazily
+    /// Create an authenticated client. Writes made through it invalidate the
+    /// local cache, exactly like the CLI.
     async fn get_client(&self) -> Result<SheetsClient> {
-        let mut client_guard = self.client.lock().await;
-        if client_guard.is_none() {
-            let auth = AuthManager::from_config(&self.config.auth).await?;
-            *client_guard = Some(SheetsClient::new(&auth)?);
-        }
-        // Clone is not available, so we'll create a new client each time for now
-        // In a real implementation, we'd want to share the client
         let auth = AuthManager::from_config(&self.config.auth).await?;
-        SheetsClient::new(&auth)
-    }
-
-    /// Get the cache database
-    #[allow(dead_code)]
-    fn get_cache(&self) -> Result<CacheDb> {
-        CacheDb::open(&self.config.cache)
+        Ok(SheetsClient::new(&auth)?.with_cache_invalidation(&self.config.cache))
     }
 }
 
@@ -135,8 +113,104 @@ pub struct RunMacroInput {
     pub args: Option<Vec<serde_json::Value>>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ClearRangeInput {
+    pub spreadsheet_id: String,
+    pub range: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AppendRowsInput {
+    pub spreadsheet_id: String,
+    /// Sheet name or range to append after (e.g. "Sheet1")
+    pub range: String,
+    pub values: Vec<Vec<serde_json::Value>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FindInRangeInput {
+    pub spreadsheet_id: String,
+    pub range: String,
+    /// Regular expression
+    pub pattern: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteSheetInput {
+    pub spreadsheet_id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RenameSheetInput {
+    pub spreadsheet_id: String,
+    pub title: String,
+    pub new_title: String,
+}
+
 // Tool implementations
 impl GSheetTools {
+    /// Clear values in a range (formatting is kept)
+    pub async fn clear_range(&self, input: ClearRangeInput) -> Result<serde_json::Value> {
+        let client = self.get_client().await?;
+        let cleared = client
+            .clear_values(&input.spreadsheet_id, &input.range)
+            .await?;
+        Ok(serde_json::json!({ "cleared_range": cleared }))
+    }
+
+    /// Append rows after the last row of data
+    pub async fn append_rows(&self, input: AppendRowsInput) -> Result<serde_json::Value> {
+        let client = self.get_client().await?;
+        let result = client
+            .append_values(&input.spreadsheet_id, &input.range, input.values)
+            .await?;
+        Ok(serde_json::json!({
+            "updated_cells": result.updated_cells,
+            "updated_rows": result.updated_rows,
+            "table_range": result.table_range,
+        }))
+    }
+
+    /// Find cells whose value matches a regex
+    pub async fn find_in_range(&self, input: FindInRangeInput) -> Result<serde_json::Value> {
+        let client = self.get_client().await?;
+        let matches = client
+            .find_cells(&input.spreadsheet_id, &input.range, &input.pattern)
+            .await?;
+        Ok(serde_json::Value::Array(
+            matches
+                .iter()
+                .map(|m| {
+                    serde_json::json!({
+                        "cell": m.cell_ref(),
+                        "row": m.row,
+                        "column": m.col_letter,
+                        "value": m.value,
+                    })
+                })
+                .collect(),
+        ))
+    }
+
+    /// Delete a sheet by title
+    pub async fn delete_sheet(&self, input: DeleteSheetInput) -> Result<serde_json::Value> {
+        let client = self.get_client().await?;
+        client
+            .delete_sheet_by_name(&input.spreadsheet_id, &input.title)
+            .await?;
+        Ok(serde_json::json!({ "deleted": input.title }))
+    }
+
+    /// Rename a sheet
+    pub async fn rename_sheet(&self, input: RenameSheetInput) -> Result<serde_json::Value> {
+        let client = self.get_client().await?;
+        client
+            .rename_sheet_by_name(&input.spreadsheet_id, &input.title, &input.new_title)
+            .await?;
+        Ok(serde_json::json!({ "renamed": input.title, "title": input.new_title }))
+    }
+
     /// Read values from a range
     pub async fn read_range(&self, input: ReadRangeInput) -> Result<ReadRangeOutput> {
         let client = self.get_client().await?;
@@ -232,49 +306,4 @@ impl GSheetTools {
 
         Ok(result.as_json().unwrap_or(serde_json::Value::Null))
     }
-}
-
-/// Tool definitions for MCP registration
-#[allow(dead_code)]
-pub fn get_tool_definitions() -> Vec<ToolDefinition> {
-    vec![
-        ToolDefinition {
-            name: "read_range".to_string(),
-            description: "Read values from a cell range in a Google Sheet".to_string(),
-            input_schema: schemars::schema_for!(ReadRangeInput),
-        },
-        ToolDefinition {
-            name: "write_range".to_string(),
-            description: "Write values to a cell range in a Google Sheet".to_string(),
-            input_schema: schemars::schema_for!(WriteRangeInput),
-        },
-        ToolDefinition {
-            name: "list_sheets".to_string(),
-            description: "List all sheets/tabs in a spreadsheet".to_string(),
-            input_schema: schemars::schema_for!(ListSheetsInput),
-        },
-        ToolDefinition {
-            name: "create_sheet".to_string(),
-            description: "Create a new sheet/tab in a spreadsheet".to_string(),
-            input_schema: schemars::schema_for!(CreateSheetInput),
-        },
-        ToolDefinition {
-            name: "format_range".to_string(),
-            description: "Apply formatting to a cell range".to_string(),
-            input_schema: schemars::schema_for!(FormatRangeInput),
-        },
-        ToolDefinition {
-            name: "run_macro".to_string(),
-            description: "Execute a Google Apps Script function".to_string(),
-            input_schema: schemars::schema_for!(RunMacroInput),
-        },
-    ]
-}
-
-/// Tool definition for MCP
-#[allow(dead_code)]
-pub struct ToolDefinition {
-    pub name: String,
-    pub description: String,
-    pub input_schema: schemars::schema::RootSchema,
 }
