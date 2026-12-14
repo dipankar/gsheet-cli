@@ -2,7 +2,7 @@
 name = "gsheet-cli"
 version = "0.1.1"
 edition = "2021"
-authors = ["Dipankar Sarkar <me@dipankar.name>"]
+authors = ["Dipankar Sarkar"]
 description = "Unofficial CLI for Google Sheets with local DuckDB caching and an MCP server"
 license = "MIT"
 repository = "https://github.com/dipankar/gsheet-cli"
