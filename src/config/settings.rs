@@ -22,6 +22,11 @@ pub struct AppConfig {
 
     /// Named spreadsheet profiles
     pub spreadsheets: HashMap<String, SpreadsheetProfile>,
+
+    /// (file auth, env-derived auth) when an environment variable overrode the
+    /// file's credentials; used so `save` never persists env-only settings.
+    #[serde(skip)]
+    env_auth_override: Option<(AuthConfig, AuthConfig)>,
 }
 
 impl AppConfig {
@@ -32,19 +37,50 @@ impl AppConfig {
             None => super::default_config_path()?,
         };
 
-        if !config_path.exists() {
-            return Ok(Self::default());
+        let mut config: Self = if config_path.exists() {
+            let settings = config::Config::builder()
+                .add_source(config::File::from(config_path))
+                .add_source(
+                    config::Environment::with_prefix("GSHEET")
+                        .separator("_")
+                        .source(Some(config_env_vars())),
+                )
+                .build()
+                .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+
+            settings
+                .try_deserialize()
+                .map_err(|e| ConfigError::Invalid(e.to_string()))?
+        } else {
+            Self::default()
+        };
+
+        config.apply_auth_env();
+        Ok(config)
+    }
+
+    /// Credentials from the environment: `GSHEET_SERVICE_ACCOUNT_KEY` always
+    /// selects service-account auth with that key file. The standard
+    /// `GOOGLE_APPLICATION_CREDENTIALS` is used only when the config file sets
+    /// up no credentials at all, so it never silently overrides a configured
+    /// OAuth login.
+    fn apply_auth_env(&mut self) {
+        let non_empty = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+        let nothing_configured = self.auth.oauth_client_secret_path.is_none()
+            && self.auth.service_account_key_path.is_none();
+        let key = non_empty("GSHEET_SERVICE_ACCOUNT_KEY").or_else(|| {
+            if nothing_configured {
+                non_empty("GOOGLE_APPLICATION_CREDENTIALS")
+            } else {
+                None
+            }
+        });
+        if let Some(key) = key {
+            let file_auth = self.auth.clone();
+            self.auth.method = AuthMethod::ServiceAccount;
+            self.auth.service_account_key_path = Some(PathBuf::from(key));
+            self.env_auth_override = Some((file_auth, self.auth.clone()));
         }
-
-        let settings = config::Config::builder()
-            .add_source(config::File::from(config_path))
-            .add_source(config::Environment::with_prefix("GSHEET").separator("_"))
-            .build()
-            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
-
-        settings
-            .try_deserialize()
-            .map_err(|e| ConfigError::Invalid(e.to_string()).into())
     }
 
     /// Save configuration to file
@@ -59,9 +95,17 @@ impl AppConfig {
             std::fs::create_dir_all(parent)?;
         }
 
-        let toml = toml::to_string_pretty(self).map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        // Don't write credentials that only came from the environment.
+        let mut to_write = self.clone();
+        if let Some((file_auth, env_auth)) = &self.env_auth_override {
+            if &self.auth == env_auth {
+                to_write.auth = file_auth.clone();
+            }
+        }
+        let toml =
+            toml::to_string_pretty(&to_write).map_err(|e| ConfigError::Invalid(e.to_string()))?;
 
-        std::fs::write(&config_path, toml)?;
+        write_private_file(&config_path, toml.as_bytes())?;
         Ok(())
     }
 
@@ -81,6 +125,44 @@ impl AppConfig {
     }
 }
 
+/// `GSHEET_*` variables that are CLI/runtime settings rather than config keys;
+/// they must not be fed to the config-file deserializer (e.g. `GSHEET_OUTPUT`
+/// would otherwise clash with the `[output]` table).
+const NON_CONFIG_ENV: &[&str] = &[
+    "GSHEET_OUTPUT",
+    "GSHEET_SPREADSHEET",
+    "GSHEET_PROFILE",
+    "GSHEET_CONFIG",
+    "GSHEET_MAX_RETRIES",
+    "GSHEET_TIMEOUT_SECS",
+    "GSHEET_SERVICE_ACCOUNT_KEY",
+];
+
+fn config_env_vars() -> config::Map<String, String> {
+    std::env::vars()
+        .filter(|(k, _)| k.starts_with("GSHEET_") && !NON_CONFIG_ENV.contains(&k.as_str()))
+        .collect()
+}
+
+/// Write a file readable only by the owner (0600 on Unix).
+pub fn write_private_file(path: &std::path::Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    f.write_all(contents)
+}
+
 /// Authentication method
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,7 +175,7 @@ pub enum AuthMethod {
 }
 
 /// Authentication configuration
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AuthConfig {
     /// Authentication method to use
@@ -248,7 +330,25 @@ impl SpreadsheetProfile {
     }
 }
 
-// Add toml dependency for serialization
-fn _ensure_toml_dep() {
-    // This is just to remind that we need toml in Cargo.toml
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_writes_owner_only_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        AppConfig::default().save(Some(&path)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    }
+
+    #[test]
+    fn non_config_env_vars_are_filtered() {
+        assert!(NON_CONFIG_ENV.contains(&"GSHEET_OUTPUT"));
+    }
 }

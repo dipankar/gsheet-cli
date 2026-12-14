@@ -78,8 +78,13 @@ impl AuthManager {
                     })?;
 
                 let token_path = config.token_path()?;
+                // Regular commands (and the MCP server) must never start an
+                // interactive browser flow: it would block and print to stdout.
+                if !token_path.exists() {
+                    return Err(AuthError::NotAuthenticated.into());
+                }
                 let authenticator =
-                    create_oauth_authenticator_v2(client_secret_path, &token_path).await?;
+                    create_oauth_authenticator_v2(client_secret_path, &token_path, false).await?;
 
                 Ok(Self {
                     authenticator,
@@ -109,7 +114,8 @@ impl AuthManager {
         client_secret_path: &std::path::Path,
         token_path: &std::path::Path,
     ) -> Result<Self> {
-        let authenticator = create_oauth_authenticator_v2(client_secret_path, token_path).await?;
+        let authenticator =
+            create_oauth_authenticator_v2(client_secret_path, token_path, true).await?;
         Ok(Self {
             authenticator,
             auth_method: AuthMethod::OAuth,
@@ -146,7 +152,7 @@ impl AuthProvider for AuthManager {
             .authenticator
             .token(&scopes)
             .await
-            .map_err(|e| AuthError::OAuth(e.to_string()))?;
+            .map_err(|e| AuthError::TokenRefreshFailed(e.to_string()))?;
 
         token
             .token()
@@ -160,9 +166,61 @@ impl AuthProvider for AuthManager {
 }
 
 /// Create an OAuth 2.0 authenticator using the google-sheets4 re-exported types
-async fn create_oauth_authenticator_v2(
+/// Flow delegate for non-interactive use: refuses to start a browser flow.
+///
+/// yup-oauth2 falls back to the full installed flow when a refresh fails (for
+/// example a revoked refresh token). Without this delegate that fallback would
+/// print a URL to stdout and block waiting for a browser redirect, which breaks
+/// scripts and the MCP stdio transport.
+struct NonInteractiveFlow;
+
+impl yup_oauth2::authenticator_delegate::InstalledFlowDelegate for NonInteractiveFlow {
+    fn present_user_url<'a>(
+        &'a self,
+        _url: &'a str,
+        _need_code: bool,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = std::result::Result<String, String>> + Send + 'a>,
+    > {
+        Box::pin(async {
+            Err(
+                "stored OAuth token is missing or could not be refreshed; run `gsheet auth login`"
+                    .to_string(),
+            )
+        })
+    }
+}
+
+/// Flow delegate for `gsheet auth login`: prints the consent URL on stderr so
+/// stdout stays clean for the command result.
+struct StderrFlow;
+
+impl yup_oauth2::authenticator_delegate::InstalledFlowDelegate for StderrFlow {
+    fn present_user_url<'a>(
+        &'a self,
+        url: &'a str,
+        _need_code: bool,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = std::result::Result<String, String>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            eprintln!(
+                "Open this URL in your browser to authorize gsheet-cli:\n\n  {}\n",
+                url
+            );
+            Ok(String::new())
+        })
+    }
+}
+
+/// Create an OAuth 2.0 authenticator. Tokens are persisted to
+/// `token_cache_path` (yup-oauth2 creates the file with mode 0600; we also
+/// tighten an existing file). `interactive` controls whether a browser flow may
+/// be started when no usable token exists.
+pub(crate) async fn create_oauth_authenticator_v2(
     client_secret_path: &std::path::Path,
     token_cache_path: &std::path::Path,
+    interactive: bool,
 ) -> Result<GoogleAuthenticator> {
     let secret = yup_oauth2::read_application_secret(client_secret_path)
         .await
@@ -174,26 +232,35 @@ async fn create_oauth_authenticator_v2(
         })?;
 
     if let Some(parent) = token_cache_path.parent() {
-        std::fs::create_dir_all(parent)?;
-        // Set directory permissions to 0700 (user only) on Unix systems
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let perms = std::fs::Permissions::from_mode(0o700);
-            let _ = std::fs::set_permissions(parent, perms);
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            std::fs::create_dir_all(parent)?;
+            // Only tighten a directory we created ourselves; never chmod an
+            // existing user directory such as $HOME.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
         }
     }
+
+    let delegate: Box<dyn yup_oauth2::authenticator_delegate::InstalledFlowDelegate> =
+        if interactive {
+            Box::new(StderrFlow)
+        } else {
+            Box::new(NonInteractiveFlow)
+        };
 
     let auth = yup_oauth2::InstalledFlowAuthenticator::builder(
         secret,
         yup_oauth2::InstalledFlowReturnMethod::HTTPRedirect,
     )
     .persist_tokens_to_disk(token_cache_path)
+    .flow_delegate(delegate)
     .build()
     .await
     .map_err(|e| AuthError::OAuth(format!("Failed to create authenticator: {}", e)))?;
 
-    // Secure the token file after creation (if it exists)
     secure_token_file(token_cache_path);
 
     Ok(auth)

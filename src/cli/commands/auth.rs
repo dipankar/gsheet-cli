@@ -1,13 +1,13 @@
 //! Authentication commands
 
 use crate::auth::{
-    check_credentials_sync, create_oauth_authenticator, delete_oauth_tokens,
+    check_credentials_sync, create_oauth_authenticator, delete_oauth_tokens, secure_token_file,
     validate_service_account_key, AuthManager, AuthProvider,
 };
 use crate::cli::args::{AuthArgs, AuthCommands, Cli};
-use crate::cli::output::{format_auth_status, print_error, print_success};
-use crate::config::{AppConfig, AuthMethod};
-use crate::error::Result;
+use crate::cli::output::{format_auth_status, print_progress, print_success};
+use crate::config::{AppConfig, AuthMethod, OutputFormat};
+use crate::error::{ConfigError, Error, Result};
 
 pub async fn execute(args: AuthArgs, cli: &Cli) -> Result<()> {
     let mut config = AppConfig::load(cli.config.as_ref())?;
@@ -23,7 +23,7 @@ pub async fn execute(args: AuthArgs, cli: &Cli) -> Result<()> {
             logout(&config)?;
         }
         AuthCommands::Status => {
-            status(&config)?;
+            status(&config, cli.output)?;
         }
     }
 
@@ -61,17 +61,18 @@ async fn login(
         let client_secret_path = match client_secret_path {
             Some(p) => p,
             None => {
-                print_error("No OAuth client secret specified. Use --client-secret <path>");
-                return Ok(());
+                return Err(Error::Usage(
+                    "No OAuth client secret specified. Use --client-secret <path> or --service-account <key.json>".into(),
+                ));
             }
         };
 
         if !client_secret_path.exists() {
-            print_error(&format!(
-                "Client secret file not found: {}",
+            return Err(ConfigError::FileNotFound(format!(
+                "OAuth client secret {}",
                 client_secret_path.display()
-            ));
-            return Ok(());
+            ))
+            .into());
         }
 
         config.auth.method = AuthMethod::OAuth;
@@ -79,8 +80,7 @@ async fn login(
 
         let token_path = config.auth.token_path()?;
 
-        println!("Starting OAuth flow...");
-        println!("A browser window will open for authentication.");
+        print_progress("Starting OAuth flow...");
 
         // Create authenticator which will trigger the OAuth flow
         let auth = create_oauth_authenticator(&client_secret_path, &token_path).await?;
@@ -91,6 +91,7 @@ async fn login(
             .token(&scopes)
             .await
             .map_err(|e| crate::error::AuthError::OAuth(e.to_string()))?;
+        secure_token_file(&token_path);
 
         config.save(cli.config.as_ref())?;
 
@@ -116,8 +117,23 @@ fn logout(config: &AppConfig) -> Result<()> {
     Ok(())
 }
 
-fn status(config: &AppConfig) -> Result<()> {
+fn status(config: &AppConfig, output: OutputFormat) -> Result<()> {
     let status = check_credentials_sync(&config.auth);
-    println!("{}", format_auth_status(&status));
+    if output == OutputFormat::Json {
+        let method = match status.method {
+            Some(AuthMethod::OAuth) => "oauth",
+            Some(AuthMethod::ServiceAccount) => "service_account",
+            None => "none",
+        };
+        let value = serde_json::json!({
+            "authenticated": status.is_authenticated,
+            "method": method,
+            "service_account_email": status.service_account_email,
+            "token_path": status.token_path.as_ref().map(|p| p.display().to_string()),
+        });
+        println!("{}", serde_json::to_string_pretty(&value)?);
+    } else {
+        println!("{}", format_auth_status(&status));
+    }
     Ok(())
 }

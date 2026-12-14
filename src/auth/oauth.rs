@@ -1,40 +1,18 @@
 //! OAuth 2.0 authentication for interactive use
 
-use crate::error::{AuthError, Result};
+use crate::error::Result;
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::connect::HttpConnector;
 use std::path::Path;
 use yup_oauth2::authenticator::Authenticator;
-use yup_oauth2::{InstalledFlowAuthenticator, InstalledFlowReturnMethod};
 
-/// Create an OAuth 2.0 authenticator using installed application flow
+/// Create an OAuth 2.0 authenticator using the installed application flow.
+/// May open an interactive browser flow (used by `gsheet auth login`).
 pub async fn create_oauth_authenticator(
     client_secret_path: &Path,
     token_cache_path: &Path,
 ) -> Result<Authenticator<HttpsConnector<HttpConnector>>> {
-    // Read the client secret file
-    let secret = yup_oauth2::read_application_secret(client_secret_path)
-        .await
-        .map_err(|e| {
-            AuthError::InvalidOAuthConfig(format!(
-                "Failed to read client secret from {:?}: {}",
-                client_secret_path, e
-            ))
-        })?;
-
-    // Ensure token cache directory exists
-    if let Some(parent) = token_cache_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    // Create the authenticator
-    let auth = InstalledFlowAuthenticator::builder(secret, InstalledFlowReturnMethod::HTTPRedirect)
-        .persist_tokens_to_disk(token_cache_path)
-        .build()
-        .await
-        .map_err(|e| AuthError::OAuth(format!("Failed to create authenticator: {}", e)))?;
-
-    Ok(auth)
+    super::create_oauth_authenticator_v2(client_secret_path, token_cache_path, true).await
 }
 
 /// Check if OAuth tokens exist and are valid
