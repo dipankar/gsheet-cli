@@ -15,7 +15,7 @@ google-sheets4 = "7"
 google-script1 = "7"
 yup-oauth2 = { version = "12", features = ["service-account"] }
 hyper = { version = "1", features = ["client", "http1", "http2"] }
-hyper-rustls = { version = "0.27", features = ["http1", "http2", "native-tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "native-tokio", "ring", "logging", "tls12"] }
 hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "http2", "tokio"] }
 http-body-util = "0.1"
 
