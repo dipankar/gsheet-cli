@@ -310,6 +310,12 @@ gsheet completions powershell > $PROFILE.CurrentUserAllHosts
 
 Full documentation (getting started, authentication, every command, caching, MCP, scripting) is in [`documentation/docs/`](documentation/docs/). Preview it locally with `mkdocs serve` from the `documentation/` directory.
 
+## Releasing
+
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` into a new `## [X.Y.Z] - YYYY-MM-DD` section.
+2. Tag the release and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. The release workflow creates the GitHub Release with that CHANGELOG section as its notes. If the section is missing, the workflow fails.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
