@@ -439,3 +439,163 @@ impl CacheDb {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cache::sync::needs_refresh;
+    use serde_json::json;
+
+    const SYNCED: &str = "2026-01-15T10:00:00Z";
+
+    fn spreadsheet() -> CachedSpreadsheet {
+        CachedSpreadsheet {
+            id: "book".into(),
+            title: "Budget".into(),
+            locale: Some("en_US".into()),
+            time_zone: Some("UTC".into()),
+            last_synced_at: Some(SYNCED.into()),
+            etag: Some("v1".into()),
+        }
+    }
+
+    fn sheet() -> CachedSheet {
+        CachedSheet {
+            spreadsheet_id: "book".into(),
+            id: 7,
+            title: "January".into(),
+            index: 0,
+            sheet_type: "GRID".into(),
+            row_count: Some(50),
+            column_count: Some(10),
+            frozen_row_count: 1,
+            frozen_column_count: 0,
+            last_synced_at: Some(SYNCED.into()),
+        }
+    }
+
+    fn cell(row: i32, is_dirty: bool) -> CachedCell {
+        CachedCell {
+            spreadsheet_id: "book".into(),
+            sheet_id: 7,
+            row,
+            col: 2,
+            value: Some(json!(42)),
+            formatted_value: Some("42.00".into()),
+            formula: Some("=6*7".into()),
+            hyperlink: None,
+            note: None,
+            cached_at: SYNCED.into(),
+            is_dirty,
+        }
+    }
+
+    #[test]
+    fn upserts_replace_metadata_and_values_at_the_same_keys() -> Result<()> {
+        let db = CacheDb::open_in_memory()?;
+        let mut book = spreadsheet();
+        let mut tab = sheet();
+        let mut entry = cell(3, false);
+        db.upsert_spreadsheet(&book)?;
+        db.upsert_sheet(&tab)?;
+        db.upsert_cell(&entry)?;
+
+        let saved = db.get_spreadsheet("book")?.unwrap();
+        assert_eq!(saved.title, book.title);
+        assert_eq!(saved.last_synced_at, book.last_synced_at);
+        let sheets = db.get_sheets("book")?;
+        assert_eq!(sheets[0].title, tab.title);
+        assert_eq!(sheets[0].frozen_row_count, 1);
+        let saved = db.get_cell("book", 7, 3, 2)?.unwrap();
+        assert_eq!(saved.value, entry.value);
+        assert_eq!(saved.formula, entry.formula);
+        assert_eq!(saved.formatted_value, entry.formatted_value);
+        assert!(!saved.is_dirty);
+
+        book.title = "Revised budget".into();
+        tab.title = "February".into();
+        entry.value = Some(json!("pending"));
+        entry.formula = None;
+        entry.formatted_value = None;
+        entry.is_dirty = true;
+        db.upsert_spreadsheet(&book)?;
+        db.upsert_sheet(&tab)?;
+        db.upsert_cell(&entry)?;
+
+        let stats = db.get_stats()?;
+        assert_eq!(stats.spreadsheet_count, 1);
+        assert_eq!(stats.sheet_count, 1);
+        assert_eq!(stats.cell_count, 1);
+        assert_eq!(db.get_spreadsheet("book")?.unwrap().title, book.title);
+        assert_eq!(db.get_sheets("book")?[0].title, tab.title);
+        let saved = db.get_cell("book", 7, 3, 2)?.unwrap();
+        assert_eq!(saved.value, entry.value);
+        assert_eq!(saved.formula, None);
+        assert_eq!(saved.formatted_value, None);
+        assert!(saved.is_dirty);
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_clean_cells_preserves_edits_and_other_sheets() -> Result<()> {
+        let db = CacheDb::open_in_memory()?;
+        db.upsert_cell(&cell(1, false))?;
+        db.upsert_cell(&cell(2, true))?;
+        db.upsert_cell(&CachedCell {
+            sheet_id: 8,
+            ..cell(1, false)
+        })?;
+        db.upsert_cell(&CachedCell {
+            spreadsheet_id: "other".into(),
+            ..cell(2, true)
+        })?;
+
+        assert_eq!(db.delete_clean_sheet_cells("book", 7)?, 1);
+        assert!(db.get_cell("book", 7, 1, 2)?.is_none());
+        assert!(db.get_cell("book", 8, 1, 2)?.is_some());
+        let dirty = db.get_dirty_cells("book")?;
+        assert_eq!(dirty.len(), 1);
+        assert_eq!(dirty[0].row, 2);
+        assert_eq!(db.clear_dirty_flags("book")?, 1);
+        assert!(db.get_dirty_cells("book")?.is_empty());
+        assert!(!db.get_cell("book", 7, 2, 2)?.unwrap().is_dirty);
+        assert_eq!(db.get_dirty_cells("other")?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn clearing_pushed_edits_skips_cells_on_unknown_sheets() -> Result<()> {
+        let db = CacheDb::open_in_memory()?;
+        db.upsert_sheet(&sheet())?;
+        db.upsert_cell(&cell(1, true))?;
+        db.upsert_cell(&CachedCell {
+            sheet_id: 8,
+            ..cell(1, true)
+        })?;
+        assert_eq!(db.clear_dirty_flags_for_known_sheets("book")?, 1);
+        let pending = db.get_dirty_cells("book")?;
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].sheet_id, 8);
+        Ok(())
+    }
+
+    #[test]
+    fn invalidation_marks_metadata_stale_and_keeps_pending_edits() -> Result<()> {
+        let db = CacheDb::open_in_memory()?;
+        db.upsert_spreadsheet(&spreadsheet())?;
+        db.upsert_sheet(&sheet())?;
+        db.upsert_cell(&cell(1, false))?;
+        db.upsert_cell(&cell(2, true))?;
+
+        // A zero TTL rules out ordinary time-based expiry.
+        let before = db.get_spreadsheet("book")?.unwrap();
+        assert!(!needs_refresh(before.last_synced_at.as_deref(), 0));
+        db.invalidate_spreadsheet("book")?;
+        let after = db.get_spreadsheet("book")?.unwrap();
+        assert!(needs_refresh(after.last_synced_at.as_deref(), 0));
+        assert_eq!(db.get_sheets("book")?[0].last_synced_at, None);
+        assert!(db.get_cell("book", 7, 1, 2)?.is_none());
+        assert!(db.get_cell("book", 7, 2, 2)?.unwrap().is_dirty);
+        Ok(())
+    }
+}

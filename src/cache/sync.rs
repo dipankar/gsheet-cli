@@ -370,3 +370,41 @@ pub fn needs_refresh(last_synced: Option<&str>, ttl_seconds: u64) -> bool {
         None => true,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+
+    #[test]
+    fn sheet_titles_are_quoted_for_a1_ranges() {
+        for (title, expected) in [
+            ("Sheet1", "'Sheet1'"),
+            ("O'Brien", "'O''Brien'"),
+            ("Totals!", "'Totals!'"),
+        ] {
+            assert_eq!(quote_sheet_title(title), expected);
+        }
+    }
+
+    #[test]
+    fn freshness_distinguishes_missing_invalid_and_expired_timestamps() {
+        let now = Utc::now();
+        let fresh = now.to_rfc3339();
+        let expired = (now - Duration::days(1)).to_rfc3339();
+        for (timestamp, ttl, stale) in [
+            (None, 300, true),
+            (Some("not a timestamp"), 300, true),
+            (Some(fresh.as_str()), 300, false),
+            (Some(expired.as_str()), 300, true),
+            (Some(expired.as_str()), 0, false),
+            (None, 0, true),
+        ] {
+            assert_eq!(
+                needs_refresh(timestamp, ttl),
+                stale,
+                "{timestamp:?}, TTL {ttl}"
+            );
+        }
+    }
+}
