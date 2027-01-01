@@ -41,7 +41,7 @@ pub struct Cli {
     pub verbose: u8,
 
     /// Accepted for compatibility (reads always go to the API)
-    #[arg(long, global = true)]
+    #[arg(long, global = true, hide = true)]
     pub no_cache: bool,
 
     #[command(subcommand)]

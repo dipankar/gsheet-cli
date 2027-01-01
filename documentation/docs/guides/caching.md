@@ -28,9 +28,6 @@ queried with any DuckDB client.
   when its last sync is older than `cache.ttl_seconds` (or it was invalidated by
   a write). A TTL of `0` disables time-based expiry.
 
-The `--no-cache` flag is accepted for compatibility; since reads are always
-live it currently changes nothing.
-
 ## Configuration
 
 ```toml
