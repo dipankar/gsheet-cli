@@ -20,6 +20,12 @@ async fn main() {
         Err(e) => e.exit(),
     };
 
+    if cli.no_cache {
+        eprintln!(
+            "warning: --no-cache is deprecated and has no effect. Reads always use the Sheets API."
+        );
+    }
+
     // Logs and diagnostics always go to stderr so stdout carries only results
     // (and, for `gsheet mcp`, only JSON-RPC messages). RUST_LOG overrides -v.
     let default_level = match cli.verbose {

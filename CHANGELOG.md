@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- `--no-cache` is hidden from help. Existing scripts can still pass it and will get a warning on stderr. Reads always use the Sheets API.
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed

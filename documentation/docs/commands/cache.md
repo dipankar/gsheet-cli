@@ -2,7 +2,7 @@
 
 Local cache management commands.
 
-gsheet-cli uses DuckDB for local caching, enabling faster operations and offline access.
+gsheet-cli stores snapshots in DuckDB. You can query the snapshot offline with a DuckDB client.
 
 ## Commands
 
@@ -75,30 +75,16 @@ gsheet cache clear
 
 ## How Caching Works
 
-### Data Flow
+### Reads and writes
 
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│  gsheet     │ ──▶ │   DuckDB    │ ──▶ │  Google     │
-│  commands   │     │   cache     │     │  Sheets API │
-└─────────────┘     └─────────────┘     └─────────────┘
-```
-
-1. **Read operations**: Check cache first, fetch from API if stale
-2. **Write operations**: Write to API, update cache
-3. **Sync**: Bidirectional synchronization
+- Read commands such as `range get` and `cell get` always fetch live values from the Sheets API.
+- A successful write such as `cell set` updates the spreadsheet through the API and invalidates its local snapshot.
+- Run `cache pull` to refresh the snapshot.
 
 ### Cache TTL
 
-Data is considered fresh for a configurable TTL (default: 300 seconds).
-
-```bash
-# Check TTL in config
-gsheet config show
-
-# Bypass cache for a single operation
-gsheet --no-cache range get "A1:D10"
-```
+`cache status` marks the snapshot as stale once its age exceeds the configured TTL
+(default 300 seconds). This does not change where read commands get their values.
 
 ### Dirty Tracking
 
@@ -131,30 +117,17 @@ max_cached_spreadsheets = 100
 
 ## Examples
 
-### Typical Workflow
+### Take a snapshot and read live data
 
 ```bash
-# Pull latest data
+# Save the current spreadsheet in DuckDB
 gsheet -p mysheet cache pull
 
-# Work offline
-gsheet --no-cache -p mysheet range get "A1:D10"  # Uses cache
-gsheet -p mysheet cell set "A1" "Updated"         # Marks as dirty
+# Read directly from Google Sheets, even after a pull
+gsheet -p mysheet range get "A1:D10"
 
-# Push changes when online
-gsheet -p mysheet cache push
-```
-
-### Batch Operations
-
-```bash
-# Pull all data for faster batch operations
-gsheet -p mysheet cache pull
-
-# Multiple reads from cache (fast)
-for sheet in Sheet1 Sheet2 Sheet3; do
-  gsheet -p mysheet range get "$sheet!A1:Z100"
-done
+# Check when the local snapshot was last refreshed
+gsheet cache status
 ```
 
 ### Clear and Refresh

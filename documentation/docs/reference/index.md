@@ -41,7 +41,6 @@ Reference for Google Sheets A1 notation.
 | `--profile` | `-p` | Named profile |
 | `--output` | `-o` | Output format |
 | `--config` | `-c` | Config file path |
-| `--no-cache` | | Accepted for compatibility; reads are always live |
 | `--quiet` | `-q` | Suppress output |
 | `--verbose` | `-v` | Increase verbosity |
 
